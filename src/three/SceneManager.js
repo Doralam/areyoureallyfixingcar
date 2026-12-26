@@ -5,6 +5,7 @@ import { buildGarageEnvironment } from './GarageEnvironment.js';
 import { buildStarterChassis3D, buildCustomerCar3D } from './CarBuilder.js';
 import { buildCustomer3D } from './CustomerModel.js';
 import { buildFirstPersonHands } from './FirstPersonHands.js';
+import { buildCrashDiorama } from './CrashDiorama.js';
 
 // All 3 work-view presets keep the customer car cleanly above the bottom dock AND the 3D customer visible in upper half!
 const CAMERA_PRESETS = {
@@ -94,9 +95,12 @@ export function createSceneManager(canvas) {
   let showcasePop = 0;
   let carController = null;
   let customerController = null;
+  let crashPhoto = null; // { diorama, targetCanvas, ctx2d, startedAt }
 
   let mode = 'title';
   let activeView = 'front';
+  let cssWidth = 360;
+  let cssHeight = 640;
   const camTargetPos = new THREE.Vector3();
   const camTargetLook = new THREE.Vector3();
   const currentLook = new THREE.Vector3(0, 0.75, 0);
@@ -116,10 +120,10 @@ export function createSceneManager(canvas) {
   function resize() {
     const parent = canvas.parentElement;
     if (!parent) return;
-    const w = parent.clientWidth || 360;
-    const h = parent.clientHeight || 640;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
+    cssWidth = parent.clientWidth || 360;
+    cssHeight = parent.clientHeight || 640;
+    renderer.setSize(cssWidth, cssHeight, false);
+    camera.aspect = cssWidth / cssHeight;
     camera.updateProjectionMatrix();
     if (mode === 'play') {
       setCameraView(activeView, { instant: true });
@@ -161,20 +165,20 @@ export function createSceneManager(canvas) {
     }
   }
 
-  function setShowcaseChassis(chassis, mods = null) {
+  function setShowcaseChassis(chassis, mods = null, customLogo = null) {
     clearActors();
-    showcaseGroup = buildStarterChassis3D(chassis, mods);
+    showcaseGroup = buildStarterChassis3D(chassis, mods, customLogo);
     showcaseGroup.position.y = mode === 'select_chassis' || mode === 'garage' ? 0.16 : 0;
     showcasePop = 0.001;
     scene.add(showcaseGroup);
   }
 
-  function loadPlayShift(customerCar, customerDef, shiftParts, shiftRepairs) {
+  function loadPlayShift(customerCar, customerDef, shiftParts, shiftRepairs, customerVariant = null) {
     clearActors();
     carController = buildCustomerCar3D(customerCar, shiftParts, shiftRepairs);
     carController.group.position.z = PLAY_CAR_OFFSET_Z;
     scene.add(carController.group);
-    customerController = buildCustomer3D(customerDef);
+    customerController = buildCustomer3D(customerDef, customerVariant);
     scene.add(customerController.group);
     setCameraView('front', { instant: true });
   }
@@ -282,13 +286,96 @@ export function createSceneManager(canvas) {
     });
   }
 
+  function startCrashPhoto(crashKind, customerCar, targetCanvas2d) {
+    stopCrashPhoto();
+    if (!targetCanvas2d) return;
+    const ctx2d = targetCanvas2d.getContext('2d');
+    if (!ctx2d) return;
+    const diorama = buildCrashDiorama(customerCar, crashKind);
+    crashPhoto = { diorama, targetCanvas: targetCanvas2d, ctx2d, elapsed: 0 };
+  }
+
+  function stopCrashPhoto() {
+    if (crashPhoto) {
+      crashPhoto.diorama.dispose();
+      crashPhoto = null;
+    }
+  }
+
+  function captureShowcaseSnapshot(width = 720, height = 440) {
+    const out = document.createElement('canvas');
+    out.width = width;
+    out.height = height;
+    const ctx = out.getContext('2d');
+    if (!ctx) return out;
+
+    const savedPos = camera.position.clone();
+    const savedQuat = camera.quaternion.clone();
+    const savedAspect = camera.aspect;
+    const savedTarget = controls.target.clone();
+    const savedAutoRotate = controls.autoRotate;
+    const savedShowcasePop = showcasePop;
+    const savedScale = showcaseGroup ? showcaseGroup.scale.clone() : null;
+
+    if (showcaseGroup) {
+      showcaseGroup.scale.setScalar(1);
+    }
+
+    // Pose hero 3/4 front angle for share card portrait
+    controls.autoRotate = false;
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    camera.position.set(3.85, 1.85, 4.95);
+    camera.lookAt(0, 0.78, 0);
+    env.update(0, camera.position, 'garage');
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, cssWidth, cssHeight);
+    renderer.render(scene, camera);
+
+    // Center-crop / cover draw from main WebGL canvas onto output snapshot
+    const srcW = renderer.domElement.width || 1;
+    const srcH = renderer.domElement.height || 1;
+    const srcAspect = srcW / srcH;
+    const dstAspect = width / height;
+    let sx = 0;
+    let sy = 0;
+    let sw = srcW;
+    let sh = srcH;
+    if (srcAspect > dstAspect) {
+      sw = srcH * dstAspect;
+      sx = (srcW - sw) * 0.5;
+    } else {
+      sh = srcW / dstAspect;
+      sy = (srcH - sh) * 0.5;
+    }
+    ctx.drawImage(renderer.domElement, sx, sy, sw, sh, 0, 0, width, height);
+
+    // Immediately restore live camera & render state
+    camera.position.copy(savedPos);
+    camera.quaternion.copy(savedQuat);
+    camera.aspect = savedAspect;
+    camera.updateProjectionMatrix();
+    controls.target.copy(savedTarget);
+    controls.autoRotate = savedAutoRotate;
+    showcasePop = savedShowcasePop;
+    if (showcaseGroup && savedScale) showcaseGroup.scale.copy(savedScale);
+    env.update(0, camera.position, mode);
+    renderer.render(scene, camera);
+    return out;
+  }
+
   const rumbleLook = new THREE.Vector3();
 
-  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false, heavyHold = false, drillLevel = 0, drinkingTea = false } = {}) {
-    if (showcaseGroup && showcasePop < 1) {
-      showcasePop = Math.min(1, showcasePop + dt * 5.2);
-      const s = 0.8 + Math.sin(showcasePop * Math.PI * 0.5) * 0.2;
-      showcaseGroup.scale.setScalar(s);
+  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false, heavyHold = false, drillLevel = 0, drinkingTea = false, beatPulse = 0 } = {}) {
+    if (showcaseGroup) {
+      if (showcasePop < 1) {
+        showcasePop = Math.min(1, showcasePop + dt * 5.2);
+        const s = 0.8 + Math.sin(showcasePop * Math.PI * 0.5) * 0.2;
+        showcaseGroup.scale.setScalar(s);
+      }
+      if (typeof showcaseGroup.userData.updateShowcase === 'function') {
+        showcaseGroup.userData.updateShowcase(dt, elapsedSec, beatPulse);
+      }
     }
 
     if (mode === 'title') {
@@ -359,6 +446,43 @@ export function createSceneManager(canvas) {
       }
     }
 
+    // Render 3D newspaper crash diorama FIRST into scissored viewport (SINGLE WebGL context!)
+    if (crashPhoto && crashPhoto.targetCanvas && crashPhoto.ctx2d) {
+      crashPhoto.elapsed += dt;
+      crashPhoto.diorama.update(dt, crashPhoto.elapsed);
+      const tc = crashPhoto.targetCanvas;
+      const dpr = renderer.getPixelRatio();
+      const bufW = renderer.domElement.width;
+      const bufH = renderer.domElement.height;
+      const targetAspect = (tc.width || 560) / Math.max(1, tc.height || 300);
+      const maxCssW = Math.max(120, Math.floor(bufW / dpr));
+      const maxCssH = Math.max(80, Math.floor(bufH / dpr));
+      let vpW = maxCssW;
+      let vpH = Math.round(vpW / targetAspect);
+      if (vpH > maxCssH) {
+        vpH = maxCssH;
+        vpW = Math.round(vpH * targetAspect);
+      }
+      crashPhoto.diorama.camera.aspect = targetAspect;
+      crashPhoto.diorama.camera.updateProjectionMatrix();
+
+      renderer.setScissorTest(true);
+      renderer.setViewport(0, 0, vpW, vpH);
+      renderer.setScissor(0, 0, vpW, vpH);
+      renderer.render(crashPhoto.diorama.scene, crashPhoto.diorama.camera);
+
+      // WebGL origin is bottom-left; 2D drawImage origin is top-left
+      const srcW = Math.min(bufW, Math.round(vpW * dpr));
+      const srcH = Math.min(bufH, Math.round(vpH * dpr));
+      const srcY = Math.max(0, bufH - srcH);
+      crashPhoto.ctx2d.clearRect(0, 0, tc.width, tc.height);
+      crashPhoto.ctx2d.drawImage(renderer.domElement, 0, srcY, srcW, srcH, 0, 0, tc.width, tc.height);
+
+      // Restore full main viewport immediately before rendering main scene!
+      renderer.setScissorTest(false);
+      renderer.setViewport(0, 0, cssWidth, cssHeight);
+    }
+
     renderer.render(scene, camera);
   }
 
@@ -383,6 +507,9 @@ export function createSceneManager(canvas) {
     setRepairHolding: (ri, held) => carController && carController.setRepairHolding(ri, held),
     spawnRepairBurst,
     applyFakeBadge,
+    startCrashPhoto,
+    stopCrashPhoto,
+    captureShowcaseSnapshot,
     getPartWorldPos: (si, li) => (carController ? carController.getPartWorldPos(si, li) : null),
     getRepairWorldPos: (ri) => (carController ? carController.getRepairWorldPos(ri) : null),
     getActiveRepairScreenMarkers,
@@ -392,6 +519,7 @@ export function createSceneManager(canvas) {
     projectWorldToScreen,
     update,
     dispose: () => {
+      stopCrashPhoto();
       ro.disconnect();
       controls.dispose();
       renderer.dispose();

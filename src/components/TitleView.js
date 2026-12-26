@@ -21,7 +21,7 @@ export function mountTitleView(container, sceneManager) {
   const showcaseMods = getActiveChassisMods(showcaseChassis.id);
 
   sceneManager.setMode('title');
-  sceneManager.setShowcaseChassis(showcaseChassis, showcaseMods);
+  sceneManager.setShowcaseChassis(showcaseChassis, showcaseMods, state.save.customLogo);
 
   const root = document.createElement('div');
   root.className = 'screen-layer title-layer';

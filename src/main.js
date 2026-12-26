@@ -8,6 +8,8 @@ import { mountGarageView } from './components/GarageView.js';
 import { mountPlayView } from './components/PlayView.js';
 import { renderShopModal } from './components/ShopModal.js';
 import { renderCodexModal } from './components/CodexModal.js';
+import { renderLogoMakerModal } from './components/LogoMakerModal.js';
+import { renderShareCardModal } from './components/ShareCardModal.js';
 
 // ===== Dynamic Visual Viewport Height Lock (iOS Safari / Mobile Browser Safe) =====
 function syncAppHeight() {
@@ -38,7 +40,7 @@ document.addEventListener(
     const now = Date.now();
     if (now - lastTouchEndMs <= 320) {
       const target = e.target instanceof Element ? e.target : null;
-      if (!target || !target.closest('button, input, a')) {
+      if (!target || !target.closest('button, input, a, canvas')) {
         e.preventDefault();
       }
     }
@@ -86,9 +88,14 @@ let garageController = null;
 let toastEl = null;
 let lastOverlayKey = '';
 
-const unlockAudioOnce = () => soundManager.unlock();
-window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, once: true });
-window.addEventListener('keydown', unlockAudioOnce, { passive: true, once: true });
+// Persistent synchronous iOS Safari audio unlock on every gesture type
+const unlockAudioSync = () => soundManager.unlock();
+['touchstart', 'touchend', 'pointerdown', 'click', 'keydown'].forEach((evt) => {
+  window.addEventListener(evt, unlockAudioSync, { passive: true });
+});
+document.addEventListener('visibilitychange', () => {
+  soundManager.handleVisibilityChange(document.hidden);
+});
 
 function renderToast(message) {
   if (!message) {
@@ -109,7 +116,7 @@ function renderToast(message) {
 function syncGlobalOverlay(state) {
   const modal = state.overlayModal;
   const sig = modal
-    ? `${modal}|${state.save.cash}|${state.save.activeChassisId}|${state.save.tools.drillLevel}|${state.save.tools.lemonTeaCount}|${state.save.tools.fakeBadgeCount}|${Object.keys(state.save.codex || {}).length}`
+    ? `${modal}|${state.save.cash}|${state.save.activeChassisId}|${state.save.tools.drillLevel}|${state.save.tools.lemonTeaCount}|${state.save.tools.fakeBadgeCount}|${Object.keys(state.save.codex || {}).length}|${state.save.customLogo && state.save.customLogo.dataUrl ? state.save.customLogo.dataUrl.length : 0}`
     : '';
   if (sig === lastOverlayKey) return;
   lastOverlayKey = sig;
@@ -119,6 +126,15 @@ function syncGlobalOverlay(state) {
   }
   if (modal === 'shop') renderShopModal(globalModalSlot);
   else if (modal === 'codex') renderCodexModal(globalModalSlot);
+  else if (modal === 'logo_maker') {
+    renderLogoMakerModal(globalModalSlot, {
+      onSaved: () => {
+        if (garageController) garageController.update(getState());
+      },
+    });
+  } else if (modal === 'share_card') {
+    renderShareCardModal(globalModalSlot, sceneManager);
+  }
 }
 
 function syncChipDot(btn, show) {
@@ -144,13 +160,17 @@ function mountScreen(state) {
   overlayEl.innerHTML = '';
 
   if (state.screen === 'title') {
+    soundManager.setBgmMode('chill');
     currentCleanup = mountTitleView(overlayEl, sceneManager);
   } else if (state.screen === 'select_chassis') {
+    soundManager.setBgmMode('chill');
     currentCleanup = mountChassisSelectView(overlayEl, sceneManager);
   } else if (state.screen === 'garage') {
+    soundManager.setBgmMode('chill');
     garageController = mountGarageView(overlayEl, sceneManager);
     currentCleanup = garageController.cleanup;
   } else {
+    soundManager.setBgmMode('work');
     playController = mountPlayView(overlayEl, sceneManager, canvasEl);
     currentCleanup = playController.cleanup;
   }
@@ -212,10 +232,11 @@ function animate(ts) {
   lastTs = ts;
   const elapsedSec = ts / 1000;
 
-  let playParams = undefined;
+  let playParams = {};
   if (playController) {
-    playParams = playController.tick(dtSec);
+    playParams = playController.tick(dtSec) || {};
   }
+  playParams.beatPulse = soundManager.getBeatPulse();
   sceneManager.update(dtSec, elapsedSec, playParams);
   window.requestAnimationFrame(animate);
 }

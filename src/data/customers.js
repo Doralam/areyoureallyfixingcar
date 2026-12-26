@@ -1,4 +1,4 @@
-// 4 Customer AI archetypes with authentic HK Cantonese lines, stealth timings, and 3D miniature styling
+// 4 Customer AI archetypes × 3 distinct 3D visual variants (12 total looks!)
 
 export const CUSTOMERS = {
   uncle: {
@@ -39,6 +39,47 @@ export const CUSTOMERS = {
       accent: '#D97706',
       propType: 'paper',
     },
+    variants: [
+      {
+        label: '白背心馬經阿伯',
+        skin: '#EBB68A',
+        hair: '#CBD5E1',
+        hairStyle: 'balding',
+        shirt: '#F8FAFC',
+        shirtStyle: 'tank',
+        pants: '#475569',
+        accent: '#D97706',
+        glasses: 'none',
+        accessory: 'none',
+        propType: 'paper',
+      },
+      {
+        label: '格仔恤衫茶客',
+        skin: '#F2C9A2',
+        hair: '#3F3F46',
+        hairStyle: 'crew',
+        shirt: '#15803D',
+        shirtStyle: 'plaid',
+        pants: '#1E293B',
+        accent: '#FACC15',
+        glasses: 'round_glasses',
+        accessory: 'none',
+        propType: 'boba_cup',
+      },
+      {
+        label: '漁夫帽退休師傅',
+        skin: '#E5AF84',
+        hair: '#9CA3AF',
+        hairStyle: 'bucket_hat',
+        shirt: '#2563EB',
+        shirtStyle: 'polo',
+        pants: '#374151',
+        accent: '#78716C',
+        glasses: 'none',
+        accessory: 'crossbody_bag',
+        propType: 'paper',
+      },
+    ],
   },
   enthusiast: {
     id: 'enthusiast',
@@ -82,6 +123,47 @@ export const CUSTOMERS = {
       accent: '#FACC15',
       propType: 'cap_phone',
     },
+    variants: [
+      {
+        label: '鴨舌帽 JDM 仔',
+        skin: '#F1C6A0',
+        hair: '#1C1917',
+        hairStyle: 'cap',
+        shirt: '#1D4ED8',
+        shirtStyle: 'racing_jacket',
+        pants: '#1E293B',
+        accent: '#FACC15',
+        glasses: 'none',
+        accessory: 'none',
+        propType: 'phone',
+      },
+      {
+        label: '飛機頭衛衣車迷',
+        skin: '#EFC097',
+        hair: '#3B2F2F',
+        hairStyle: 'pompadour',
+        shirt: '#EA580C',
+        shirtStyle: 'hoodie',
+        pants: '#292524',
+        accent: '#F8FAFC',
+        glasses: 'none',
+        accessory: 'crossbody_bag',
+        propType: 'phone',
+      },
+      {
+        label: '馬尾女車手',
+        skin: '#F7D4B4',
+        hair: '#292524',
+        hairStyle: 'ponytail',
+        shirt: '#0D9488',
+        shirtStyle: 'racing_jacket',
+        pants: '#18181B',
+        accent: '#FDE047',
+        glasses: 'none',
+        accessory: 'none',
+        propType: 'boba_cup',
+      },
+    ],
   },
   rich_kid: {
     id: 'rich_kid',
@@ -124,6 +206,47 @@ export const CUSTOMERS = {
       accent: '#FACC15',
       propType: 'shades',
     },
+    variants: [
+      {
+        label: '中分西裝少爺',
+        skin: '#F3CCA9',
+        hair: '#1C1917',
+        hairStyle: 'parted',
+        shirt: '#1E293B',
+        shirtStyle: 'suit',
+        pants: '#0F172A',
+        accent: '#FACC15',
+        glasses: 'shades',
+        accessory: 'gold_chain',
+        propType: 'phone',
+      },
+      {
+        label: '潮牌染髮二世祖',
+        skin: '#F4CEAB',
+        hair: '#38BDF8',
+        hairStyle: 'dyed_spiky',
+        shirt: '#7C3AED',
+        shirtStyle: 'colorblock',
+        pants: '#E7E5E4',
+        accent: '#FACC15',
+        glasses: 'shades',
+        accessory: 'crossbody_bag',
+        propType: 'boba_cup',
+      },
+      {
+        label: '精品墨鏡名媛',
+        skin: '#FBE0C8',
+        hair: '#4A2C2A',
+        hairStyle: 'bob',
+        shirt: '#BE123C',
+        shirtStyle: 'cardigan',
+        pants: '#F8FAFC',
+        accent: '#FACC15',
+        glasses: 'shades',
+        accessory: 'gold_chain',
+        propType: 'phone',
+      },
+    ],
   },
   cctv: {
     id: 'cctv',
@@ -177,6 +300,47 @@ export const CUSTOMERS = {
       accent: '#EF4444',
       propType: 'cctv',
     },
+    variants: [
+      {
+        label: '捲髮精明師奶',
+        skin: '#F3C7A1',
+        hair: '#3F2A22',
+        hairStyle: 'auntie_perm',
+        shirt: '#BE185D',
+        shirtStyle: 'floral',
+        pants: '#1E293B',
+        accent: '#FACC15',
+        glasses: 'round_glasses',
+        accessory: 'none',
+        propType: 'cctv',
+      },
+      {
+        label: '針織背心退休阿伯',
+        skin: '#E8B78D',
+        hair: '#D6D3D1',
+        hairStyle: 'balding',
+        shirt: '#991B1B',
+        shirtStyle: 'knit_vest',
+        pants: '#334155',
+        accent: '#F8FAFC',
+        glasses: 'thick_glasses',
+        accessory: 'none',
+        propType: 'cctv',
+      },
+      {
+        label: '醒目馬尾會計妹',
+        skin: '#F8D8BC',
+        hair: '#18181B',
+        hairStyle: 'ponytail',
+        shirt: '#0F766E',
+        shirtStyle: 'cardigan',
+        pants: '#111827',
+        accent: '#EF4444',
+        glasses: 'thick_glasses',
+        accessory: 'crossbody_bag',
+        propType: 'cctv',
+      },
+    ],
   },
 };
 
@@ -184,6 +348,12 @@ export const CUSTOMER_ORDER = ['uncle', 'enthusiast', 'rich_kid', 'cctv'];
 
 export function getCustomerDef(id) {
   return CUSTOMERS[id] || CUSTOMERS.uncle;
+}
+
+export function pickCustomerVariant(customerDef) {
+  const list = customerDef && Array.isArray(customerDef.variants) ? customerDef.variants : [];
+  if (list.length === 0) return customerDef ? customerDef.visual : null;
+  return list[Math.floor(Math.random() * list.length)];
 }
 
 export function randomBetween(min, max) {

@@ -31,128 +31,14 @@ const RING_CIRC = 2 * Math.PI * 16;
 const PIN_RING_CIRC = 2 * Math.PI * 12;
 const VIEW_LABELS = { front: '車頭', wheel: '車轆', cabin: '車廂' };
 
-function buildMagicNewspaperPhotoHtml(crashKind) {
-  let sceneSvg = '';
-  if (crashKind === 'wheel') {
-    sceneSvg = `
-      <svg class="magic-svg magic-wheel" viewBox="0 0 280 128" aria-hidden="true">
-        <rect width="280" height="128" fill="#DED5C1" />
-        <rect y="88" width="280" height="40" fill="#78716C" />
-        <line class="mp-road-dash" x1="0" y1="108" x2="280" y2="108" stroke="#F4EFE1" stroke-width="4" stroke-dasharray="22 18" />
-        <g transform="translate(232,76)">
-          <g class="mp-cone">
-            <polygon points="8,0 16,24 0,24" fill="#44403C" />
-            <rect x="2" y="13" width="12" height="4" fill="#F4EFE1" />
-          </g>
-        </g>
-        <g transform="translate(52,48)">
-          <g class="mp-car-tilt">
-            <path d="M12,32 L26,12 L80,10 L102,26 L124,28 L128,44 L6,44 Z" fill="#292524" />
-            <rect x="34" y="15" width="38" height="13" rx="2" fill="#A8A29E" />
-            <circle cx="28" cy="44" r="12" fill="#1C1917" stroke="#E7E5E4" stroke-width="3" />
-            <circle cx="102" cy="44" r="4" fill="#57534E" />
-          </g>
-        </g>
-        <g class="mp-sparks">
-          <circle cx="152" cy="96" r="3" fill="#F5F5F4" />
-          <line x1="148" y1="95" x2="132" y2="85" stroke="#1C1917" stroke-width="2" />
-          <line x1="150" y1="97" x2="128" y2="92" stroke="#57534E" stroke-width="2" />
-        </g>
-        <g transform="translate(154,82)">
-          <g class="mp-loose-wheel">
-            <circle cx="0" cy="0" r="13" fill="#1C1917" stroke="#D6D3D1" stroke-width="3" />
-            <line x1="-6" y1="0" x2="6" y2="0" stroke="#A8A29E" stroke-width="2" />
-            <line x1="0" y1="-6" x2="0" y2="6" stroke="#A8A29E" stroke-width="2" />
-          </g>
-        </g>
-      </svg>`;
-  } else if (crashKind === 'lights') {
-    sceneSvg = `
-      <svg class="magic-svg magic-lights" viewBox="0 0 280 128" aria-hidden="true">
-        <rect width="280" height="128" fill="#292524" />
-        <circle cx="44" cy="28" r="14" fill="#E7E1D1" />
-        <circle cx="50" cy="24" r="12" fill="#292524" />
-        <circle cx="96" cy="22" r="2" fill="#E7E1D1" />
-        <circle cx="182" cy="30" r="1.8" fill="#E7E1D1" />
-        <circle cx="242" cy="20" r="2" fill="#E7E1D1" />
-        <rect y="88" width="280" height="40" fill="#1C1917" />
-        <g transform="translate(212,32)">
-          <g class="mp-sign">
-            <rect x="11" y="28" width="5" height="46" fill="#A8A29E" />
-            <polygon points="13.5,2 28,28 -1,28" fill="#E7E1D1" stroke="#1C1917" stroke-width="2.5" />
-            <text x="13.5" y="24" text-anchor="middle" font-size="16" font-weight="900" fill="#1C1917">!</text>
-          </g>
-        </g>
-        <g transform="translate(12,52)">
-          <g class="mp-car-blind">
-            <path d="M12,28 L26,10 L76,8 L96,24 L118,26 L122,40 L6,40 Z" fill="#A8A29E" />
-            <rect x="34" y="13" width="36" height="11" rx="2" fill="#1C1917" />
-            <circle cx="28" cy="40" r="10" fill="#0C0A09" stroke="#D6D3D1" stroke-width="2.5" />
-            <circle cx="96" cy="40" r="10" fill="#0C0A09" stroke="#D6D3D1" stroke-width="2.5" />
-            <text x="122" y="28" font-size="14" font-weight="900" fill="#E7E1D1">✕</text>
-          </g>
-        </g>
-        <g transform="translate(210,36)">
-          <g class="mp-stars">
-            <text x="-8" y="0" font-size="15" fill="#F4EFE1">★</text>
-            <text x="14" y="8" font-size="12" fill="#D6D3D1">✦</text>
-            <text x="2" y="-10" font-size="11" fill="#F4EFE1">★</text>
-          </g>
-        </g>
-      </svg>`;
-  } else {
-    sceneSvg = `
-      <svg class="magic-svg magic-crash" viewBox="0 0 280 128" aria-hidden="true">
-        <rect width="280" height="128" fill="#DED5C1" />
-        <polygon points="0,44 220,104 280,104 280,128 0,128" fill="#78716C" />
-        <g class="mp-siren-bg">
-          <rect width="280" height="128" fill="#1C1917" opacity="0.16" />
-        </g>
-        <g transform="translate(202,68)">
-          <rect x="6" y="22" width="66" height="22" rx="3" fill="#57534E" stroke="#1C1917" stroke-width="2" />
-          <text x="39" y="37" text-anchor="middle" font-size="11" font-weight="900" fill="#F4EFE1">花槽</text>
-          <ellipse cx="22" cy="18" rx="14" ry="12" fill="#44403C" />
-          <ellipse cx="42" cy="14" rx="16" ry="14" fill="#292524" />
-          <ellipse cx="58" cy="19" rx="12" ry="11" fill="#57534E" />
-        </g>
-        <g class="mp-smoke">
-          <circle cx="96" cy="84" r="9" fill="#F4EFE1" opacity="0.72" />
-          <circle cx="78" cy="76" r="12" fill="#E7E1D1" opacity="0.62" />
-          <circle cx="62" cy="68" r="8" fill="#F4EFE1" opacity="0.52" />
-        </g>
-        <g transform="translate(12,20)">
-          <g class="mp-car-skid">
-            <g transform="rotate(14 60 36)">
-              <path d="M10,30 L24,12 L74,10 L96,24 L118,26 L122,42 L4,42 Z" fill="#292524" />
-              <rect x="30" y="15" width="38" height="12" rx="2" fill="#A8A29E" />
-              <circle cx="26" cy="42" r="11" fill="#1C1917" stroke="#E7E1D1" stroke-width="2.5" />
-              <circle cx="96" cy="42" r="11" fill="#1C1917" stroke="#E7E1D1" stroke-width="2.5" />
-            </g>
-          </g>
-        </g>
-        <g class="mp-leaves">
-          <ellipse cx="216" cy="60" rx="5" ry="3" fill="#292524" />
-          <ellipse cx="236" cy="50" rx="4" ry="2.5" fill="#44403C" />
-          <ellipse cx="250" cy="62" rx="5" ry="3" fill="#1C1917" />
-        </g>
-        <g transform="translate(204,56)">
-          <g class="mp-boom">
-            <polygon points="0,-20 8,-6 22,-10 12,2 22,14 6,10 0,24 -6,10 -22,14 -12,2 -22,-10 -8,-6" fill="#F4EFE1" stroke="#1C1917" stroke-width="2.5" />
-            <text x="0" y="5" text-anchor="middle" font-size="13" font-weight="900" fill="#1C1917">嘭!</text>
-          </g>
-        </g>
-      </svg>`;
-  }
-
+function buildMagicNewspaperPhotoHtml() {
   return `
-    <div class="magic-photo-frame">
-      <div class="magic-photo-stage">
-        ${sceneSvg}
-        <div class="magic-halftone"></div>
-        <div class="magic-flicker"></div>
-        <div class="magic-scratch"></div>
+    <div class="magic-photo-frame is-color-3d">
+      <div class="magic-photo-stage is-color-3d">
+        <canvas id="crash-3d-canvas" width="560" height="300"></canvas>
+        <div class="magic-color-grain"></div>
       </div>
-      <div class="magic-photo-caption">▲ 現場閉路電視直擊（動態相片）</div>
+      <div class="magic-photo-caption">▲ 現場彩色 3D 閉路電視直擊（循環動新聞）</div>
     </div>
   `;
 }
@@ -322,10 +208,13 @@ function buildModalHtml(shift) {
         </div>
         <span class="newspaper-tag">突發新聞</span>
         <h2 class="newspaper-headline">${modal.headline}</h2>
-        ${buildMagicNewspaperPhotoHtml(modal.crashKind)}
+        ${buildMagicNewspaperPhotoHtml()}
         <p class="newspaper-lead"><strong>出事原因：</strong>${modal.reasonText}。<br />${modal.body}</p>
         <div class="newspaper-keep">✓ 車庫、現金、稀有件同圖鑑紀錄全部保留。</div>
-        <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">換個招牌重新開工</button>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">換個招牌重新開工</button>
+          <button type="button" class="btn btn-ghost btn-block" data-modal-action="go-title">🏠 返回主頁</button>
+        </div>
       </div>
     </div>
   `;
@@ -349,13 +238,17 @@ export function mountPlayView(container, sceneManager, canvasEl) {
   let lastCountsSig = '';
   let lastObjSig = '';
   let lastTickSlot = null;
+  let lastBgmMode = 'work';
 
   function loadShiftInto3D(shift) {
     loadedShiftRef = shift;
     selectedRepairIndex = null;
     lastTickSlot = null;
+    lastBgmMode = 'work';
+    soundManager.setBgmMode('work');
+    sceneManager.stopCrashPhoto();
     sceneManager.setMode('play');
-    sceneManager.loadPlayShift(shift.car, shift.customer, shift.parts, shift.repairs);
+    sceneManager.loadPlayShift(shift.car, shift.customer, shift.parts, shift.repairs, shift.customerVariant);
     buildHudShell();
   }
 
@@ -1000,6 +893,19 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (!slot) return;
     slot.innerHTML = buildModalHtml(shift);
 
+    if (shift.modal && shift.modal.type === 'gameover') {
+      const crashCanvas = slot.querySelector('#crash-3d-canvas');
+      if (crashCanvas) {
+        sceneManager.startCrashPhoto(shift.modal.crashKind, shift.car, crashCanvas);
+      }
+      if (lastBgmMode !== 'chill') {
+        lastBgmMode = 'chill';
+        soundManager.setBgmMode('off');
+      }
+    } else {
+      sceneManager.stopCrashPhoto();
+    }
+
     slot.querySelectorAll('[data-modal-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.modalAction;
@@ -1049,6 +955,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       shift.timeLeft = Math.max(0, shift.timeLeft - dtSec);
       const tSecInt = Math.ceil(shift.timeLeft);
       const isUrgent = shift.timeLeft <= 10;
+      const desiredBgm = isUrgent ? 'urgent' : 'work';
+      if (desiredBgm !== lastBgmMode) {
+        lastBgmMode = desiredBgm;
+        soundManager.setBgmMode(desiredBgm);
+      }
       const tStr = `⏱ ${tSecInt}s`;
 
       const barFill = root.querySelector('#timer-bar-fill');
@@ -1193,6 +1104,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     tick,
     cleanup: () => {
       stopHolding();
+      sceneManager.stopCrashPhoto();
       canvasEl.removeEventListener('pointerdown', onCanvasPointerDown);
       canvasEl.removeEventListener('contextmenu', onContext);
       window.removeEventListener('pointerup', onWindowRelease);

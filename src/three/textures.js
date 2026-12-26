@@ -369,3 +369,198 @@ export function createFakeBadgeTexture(customDataUrl = null) {
   }
   return tex;
 }
+
+// ===== Stage 3 Procedural Textures =====
+
+export function createRwbBagTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(0, 0, 256, 256);
+  const stripes = ['#DC2626', '#FFFFFF', '#2563EB', '#FFFFFF'];
+  const w = 16;
+  for (let x = 0; x < 256; x += w) {
+    ctx.fillStyle = stripes[(x / w) % stripes.length];
+    ctx.fillRect(x, 0, w, 256);
+  }
+  ctx.globalAlpha = 0.28;
+  for (let y = 0; y < 256; y += 24) {
+    ctx.fillStyle = (y / 24) % 2 === 0 ? '#1D4ED8' : '#DC2626';
+    ctx.fillRect(0, y, 256, 6);
+  }
+  ctx.globalAlpha = 1;
+  return finalizeTexture(c, { repeatX: 2, repeatY: 2 });
+}
+
+export function createCarbonWeaveTexture() {
+  const c = makeCanvas(128, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#18181B';
+  ctx.fillRect(0, 0, 128, 128);
+  const sz = 16;
+  for (let y = 0; y < 128; y += sz) {
+    for (let x = 0; x < 128; x += sz) {
+      const bright = ((x / sz + y / sz) % 2) === 0;
+      ctx.fillStyle = bright ? '#3F3F46' : '#222226';
+      ctx.fillRect(x, y, sz, sz);
+      ctx.fillStyle = bright ? 'rgba(255,255,255,0.09)' : 'rgba(0,0,0,0.22)';
+      ctx.fillRect(x, y, sz, 4);
+    }
+  }
+  return finalizeTexture(c, { repeatX: 4, repeatY: 4 });
+}
+
+export function createCardboardTexture() {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#C69C6D';
+  ctx.fillRect(0, 0, 256, 256);
+  for (let y = 0; y < 256; y += 6) {
+    ctx.fillStyle = y % 12 === 0 ? 'rgba(115, 74, 38, 0.14)' : 'rgba(255, 232, 198, 0.12)';
+    ctx.fillRect(0, y, 256, 3);
+  }
+  // Packing tape strip & DIY marker arrow
+  ctx.fillStyle = 'rgba(245, 222, 179, 0.55)';
+  ctx.fillRect(0, 108, 256, 36);
+  ctx.fillStyle = '#5B3A1E';
+  ctx.font = '900 30px "PingFang HK", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('易碎品 ↑', 128, 72);
+  ctx.font = '800 22px monospace';
+  ctx.fillText('DIY GT-R', 128, 198);
+  return finalizeTexture(c);
+}
+
+export function createDriftStitchTexture() {
+  const c = makeCanvas(256, 96);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#9CA3AF';
+  ctx.fillRect(0, 0, 256, 96);
+  // Duct tape grain
+  for (let i = 0; i < 60; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(30,41,59,0.08)';
+    ctx.fillRect(0, Math.random() * 96, 256, 2);
+  }
+  // Crack seam
+  ctx.strokeStyle = '#18181B';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(0, 48);
+  ctx.lineTo(256, 48);
+  ctx.stroke();
+  // Cross zip ties (X X X)
+  ctx.strokeStyle = '#F8FAFC';
+  ctx.lineWidth = 7;
+  for (let x = 28; x < 240; x += 48) {
+    ctx.beginPath();
+    ctx.moveTo(x - 14, 22);
+    ctx.lineTo(x + 14, 74);
+    ctx.moveTo(x + 14, 22);
+    ctx.lineTo(x - 14, 74);
+    ctx.stroke();
+  }
+  return finalizeTexture(c);
+}
+
+export function createDecalTexture(decalId) {
+  const c = makeCanvas(512, 160);
+  const ctx = c.getContext('2d');
+  if (decalId === 'p_plate') {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#DC2626';
+    ctx.lineWidth = 14;
+    ctx.strokeRect(10, 10, 492, 140);
+    ctx.fillStyle = '#DC2626';
+    ctx.font = '900 112px ui-sans-serif, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('P', 256, 86);
+  } else if (decalId === 'tofu_decal') {
+    ctx.fillStyle = '#F5F3EE';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.fillStyle = '#18181B';
+    ctx.font = '900 58px "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('藤原豆腐店', 256, 66);
+    ctx.font = '800 32px "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.fillText('（自家用）', 256, 122);
+  } else if (decalId === 'akina_god') {
+    ctx.fillStyle = '#18181B';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 10;
+    ctx.strokeRect(8, 8, 496, 144);
+    ctx.fillStyle = '#FACC15';
+    ctx.font = '900 66px "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('秋名山車神', 256, 82);
+  } else if (decalId === 'angry_cat') {
+    ctx.fillStyle = '#FEF3C7';
+    ctx.fillRect(0, 0, 512, 160);
+    ctx.strokeStyle = '#EA580C';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(10, 10, 492, 140);
+    ctx.fillStyle = '#9A3412';
+    ctx.font = '900 58px "PingFang HK", "Noto Sans TC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('內有惡貓 😼', 256, 82);
+  } else {
+    ctx.fillStyle = '#F8FAFC';
+    ctx.fillRect(0, 0, 512, 160);
+  }
+  return finalizeTexture(c);
+}
+
+export function createGoldPlateTexture(plateText) {
+  const c = makeCanvas(256, 68);
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 256, 68);
+  grad.addColorStop(0, '#CA8A04');
+  grad.addColorStop(0.45, '#FEF08A');
+  grad.addColorStop(0.65, '#FACC15');
+  grad.addColorStop(1, '#A16207');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 68);
+  ctx.strokeStyle = '#422006';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(3, 3, 250, 62);
+  ctx.fillStyle = '#1C1917';
+  ctx.font = '900 38px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((plateText || 'HK 888').toUpperCase(), 128, 36);
+  return finalizeTexture(c);
+}
+
+export function createLogoCanvasTexture(customLogo) {
+  const c = makeCanvas(256, 256);
+  const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, 256, 256);
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(0, 0, 256, 256);
+  ctx.strokeStyle = '#FACC15';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(10, 10, 236, 236);
+  ctx.fillStyle = '#FACC15';
+  ctx.font = '900 54px "PingFang HK", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText((customLogo && customLogo.brandName ? customLogo.brandName.slice(0, 2) : '黑心'), 128, 128);
+
+  const tex = finalizeTexture(c);
+  if (customLogo && customLogo.dataUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.onload = () => {
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.drawImage(img, 0, 0, 256, 256);
+      tex.needsUpdate = true;
+    };
+    img.src = customLogo.dataUrl;
+  }
+  return tex;
+}
+

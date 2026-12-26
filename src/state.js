@@ -1,9 +1,9 @@
 import { loadSave, saveData, resetSave } from './utils/storage.js';
 import { soundManager } from './audio/SoundManager.js';
 import { getChassis } from './data/chassis.js';
-import { getModItem } from './data/mods.js';
+import { getModItem, RARE_PART_TO_MOD_MAP } from './data/mods.js';
 import { getPartDef, getRepairTaskDef, GENERIC_REVIEWS, FAKE_BADGE_REVIEWS } from './data/parts.js';
-import { getCustomerDef, randomBetween, pickRandom } from './data/customers.js';
+import { getCustomerDef, pickCustomerVariant, randomBetween, pickRandom } from './data/customers.js';
 import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts, buildShiftRepairs } from './data/customerCars.js';
 import {
   SHOP_CONSUMABLES,
@@ -28,7 +28,7 @@ soundManager.setMuted(Boolean(initialSave.settings.muted));
 const state = {
   save: initialSave,
   screen: 'title', // 'title' | 'select_chassis' | 'garage' | 'play'
-  overlayModal: null, // null | 'shop' | 'codex'
+  overlayModal: null, // null | 'shop' | 'codex' | 'logo_maker' | 'share_card'
   toast: null,
   shift: null,
 };
@@ -54,6 +54,30 @@ function persist() {
   saveData(state.save);
 }
 
+function syncRarePartsToUnlockedMods() {
+  if (!state.save || !Array.isArray(state.save.inventoryRareParts)) return;
+  if (!state.save.unlockedMods || typeof state.save.unlockedMods !== 'object') {
+    state.save.unlockedMods = {};
+  }
+  let changed = false;
+  for (const partId of state.save.inventoryRareParts) {
+    const mapped = RARE_PART_TO_MOD_MAP[partId];
+    if (!mapped) continue;
+    const base = mapped.category === 'decal' || mapped.category === 'special' ? 'none' : 'stock';
+    if (!Array.isArray(state.save.unlockedMods[mapped.category])) {
+      state.save.unlockedMods[mapped.category] = [base];
+      changed = true;
+    }
+    if (!state.save.unlockedMods[mapped.category].includes(mapped.id)) {
+      state.save.unlockedMods[mapped.category].push(mapped.id);
+      changed = true;
+    }
+  }
+  if (changed) persist();
+}
+
+syncRarePartsToUnlockedMods();
+
 function defaultModLoadout() {
   return {
     paint: 'stock',
@@ -67,6 +91,7 @@ function defaultModLoadout() {
     plate: 'HK888',
     special: 'none',
     softTopOpen: false,
+    scissorDoorsOpen: false,
   };
 }
 
@@ -93,7 +118,7 @@ export function getActiveChassisMods(chassisId = state.save.activeChassisId) {
 }
 
 export function isModUnlocked(category, modId) {
-  if (modId === 'stock') return true;
+  if (modId === 'stock' || modId === 'none') return true;
   const list = state.save.unlockedMods[category];
   return Array.isArray(list) && list.includes(modId);
 }
@@ -191,7 +216,68 @@ export function toggleMute() {
   state.save.settings.muted = next;
   soundManager.setMuted(next);
   persist();
-  if (!next) soundManager.playUiClick();
+  if (!next) soundManager.playConfirmChime();
+  emit();
+}
+
+export function setCustomPlateText(plateText) {
+  ensureStarterInitialized();
+  const clean = String(plateText || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9 ]/g, '')
+    .slice(0, 8);
+  const activeId = state.save.activeChassisId;
+  if (!state.save.chassisMods[activeId]) {
+    state.save.chassisMods[activeId] = defaultModLoadout();
+  }
+  state.save.chassisMods[activeId].plate = clean || 'HK888';
+  persist();
+  emit();
+}
+
+export function toggleSoftTop() {
+  soundManager.unlock();
+  ensureStarterInitialized();
+  const activeId = state.save.activeChassisId;
+  if (!state.save.chassisMods[activeId]) {
+    state.save.chassisMods[activeId] = defaultModLoadout();
+  }
+  const next = !Boolean(state.save.chassisMods[activeId].softTopOpen);
+  state.save.chassisMods[activeId].softTopOpen = next;
+  soundManager.playChassisSelect();
+  showToast(next ? '軟篷已打開，吹下石澳海風！' : '軟篷已冚好，落雨唔怕濕！');
+  persist();
+  emit();
+}
+
+export function toggleScissorDoors() {
+  soundManager.unlock();
+  ensureStarterInitialized();
+  const activeId = state.save.activeChassisId;
+  if (!state.save.chassisMods[activeId]) {
+    state.save.chassisMods[activeId] = defaultModLoadout();
+  }
+  const next = !Boolean(state.save.chassisMods[activeId].scissorDoorsOpen);
+  state.save.chassisMods[activeId].scissorDoorsOpen = next;
+  soundManager.playChassisSelect();
+  showToast(next ? '剪刀門昇起！型到震！' : '剪刀門已關好！');
+  persist();
+  emit();
+}
+
+export function saveCustomLogo({ dataUrl, rawDrawUrl, frame, metallic, brandName }) {
+  soundManager.unlock();
+  const cleanName = String(brandName || '黑心車廠').trim().slice(0, 10) || '黑心車廠';
+  state.save.customLogo = {
+    dataUrl: dataUrl || null,
+    rawDrawUrl: rawDrawUrl || null,
+    frame: frame || 'shield',
+    metallic: Boolean(metallic),
+    brandName: cleanName,
+  };
+  soundManager.playLogoInstall();
+  showToast(`已印好自家車章「${cleanName}」！車頭車尾已同步！`);
+  persist();
   emit();
 }
 
@@ -214,7 +300,7 @@ export function openOverlayModal(type) {
     }
     if (changed) persist();
   }
-  state.overlayModal = type === 'shop' || type === 'codex' ? type : null;
+  state.overlayModal = ['shop', 'codex', 'logo_maker', 'share_card'].includes(type) ? type : null;
   emit();
 }
 
@@ -297,9 +383,9 @@ export function getRemainingCountByView(shift = state.shift) {
 
 export function startFromTitle() {
   soundManager.unlock();
-  soundManager.playUiClick();
+  soundManager.playConfirmChime();
   if (state.save.activeChassisId && state.save.ownedChassis.length > 0) {
-    startNewShift();
+    startNewShift({ silent: true });
   } else {
     state.screen = 'select_chassis';
     emit();
@@ -496,6 +582,7 @@ export function startNewShift({ silent = false } = {}) {
   state.shift = {
     car,
     customer,
+    customerVariant: pickCustomerVariant(customer),
     cameraView: 'front',
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,

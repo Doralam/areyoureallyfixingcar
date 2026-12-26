@@ -1,19 +1,29 @@
 const STORAGE_KEY = 'ethical_shady_garage_v1';
 
+export const MOD_UNLOCK_DEFAULTS = {
+  paint: ['stock'],
+  body: ['stock'],
+  lights: ['stock'],
+  wheels: ['stock'],
+  stance: ['stock'],
+  spoiler: ['stock'],
+  exhaust: ['stock'],
+  decal: ['none'],
+  special: ['none'],
+};
+
 export function createDefaultSave() {
   return {
-    version: 1,
+    version: 3,
     ownedChassis: [],
     activeChassisId: null,
     chassisMods: {},
-    unlockedMods: {
-      paint: ['stock'],
-      wheels: ['stock'],
-      spoiler: ['stock'],
-      stance: ['stock'],
-    },
+    unlockedMods: Object.fromEntries(
+      Object.entries(MOD_UNLOCK_DEFAULTS).map(([k, v]) => [k, [...v]]),
+    ),
     customLogo: {
       dataUrl: null,
+      rawDrawUrl: null,
       frame: 'shield',
       metallic: true,
       brandName: '黑心車廠',
@@ -48,14 +58,18 @@ function mergeWithDefaults(raw) {
 
   const rawUnlocked = raw.unlockedMods && typeof raw.unlockedMods === 'object' ? raw.unlockedMods : {};
   const unlockedMods = {};
-  for (const key of ['paint', 'wheels', 'spoiler', 'stance']) {
-    const arr = Array.isArray(rawUnlocked[key]) ? rawUnlocked[key] : [];
-    unlockedMods[key] = arr.includes('stock') ? arr : ['stock', ...arr];
+  for (const [key, baseList] of Object.entries(MOD_UNLOCK_DEFAULTS)) {
+    const arr = Array.isArray(rawUnlocked[key]) ? [...rawUnlocked[key]] : [];
+    for (const defId of baseList) {
+      if (!arr.includes(defId)) arr.unshift(defId);
+    }
+    unlockedMods[key] = arr;
   }
 
   return {
     ...defaults,
     ...raw,
+    version: 3,
     ownedChassis: Array.isArray(raw.ownedChassis) ? raw.ownedChassis : [],
     chassisMods: raw.chassisMods && typeof raw.chassisMods === 'object' ? raw.chassisMods : {},
     unlockedMods,
