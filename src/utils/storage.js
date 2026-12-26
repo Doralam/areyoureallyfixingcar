@@ -6,6 +6,12 @@ export function createDefaultSave() {
     ownedChassis: [],
     activeChassisId: null,
     chassisMods: {},
+    unlockedMods: {
+      paint: ['stock'],
+      wheels: ['stock'],
+      spoiler: ['stock'],
+      stance: ['stock'],
+    },
     customLogo: {
       dataUrl: null,
       frame: 'shield',
@@ -39,11 +45,19 @@ function mergeWithDefaults(raw) {
   const defaults = createDefaultSave();
   if (!raw || typeof raw !== 'object') return defaults;
 
+  const rawUnlocked = raw.unlockedMods && typeof raw.unlockedMods === 'object' ? raw.unlockedMods : {};
+  const unlockedMods = {};
+  for (const key of ['paint', 'wheels', 'spoiler', 'stance']) {
+    const arr = Array.isArray(rawUnlocked[key]) ? rawUnlocked[key] : [];
+    unlockedMods[key] = arr.includes('stock') ? arr : ['stock', ...arr];
+  }
+
   return {
     ...defaults,
     ...raw,
     ownedChassis: Array.isArray(raw.ownedChassis) ? raw.ownedChassis : [],
     chassisMods: raw.chassisMods && typeof raw.chassisMods === 'object' ? raw.chassisMods : {},
+    unlockedMods,
     onboardingDone: Boolean(raw.onboardingDone),
     customLogo: {
       ...defaults.customLogo,

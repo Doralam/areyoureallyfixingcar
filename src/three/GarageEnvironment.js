@@ -282,8 +282,8 @@ export function buildGarageEnvironment() {
       backWallGroup.visible = cameraPos.z > -4.2;
       leftWallGroup.visible = cameraPos.x > -4.6;
     }
-    playPropsGroup.visible = mode !== 'select_chassis';
-    turntableGroup.visible = mode === 'select_chassis';
+    playPropsGroup.visible = mode !== 'select_chassis' && mode !== 'garage';
+    turntableGroup.visible = mode === 'select_chassis' || mode === 'garage';
   }
 
   return { group, turntableGroup, update };

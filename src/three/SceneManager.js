@@ -80,7 +80,7 @@ export function createSceneManager(canvas) {
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
-  controls.enableZoom = true;
+  controls.enableZoom = false;
   controls.minDistance = 4.6;
   controls.maxDistance = 10.6;
   controls.minPolarAngle = 0.3;
@@ -147,12 +147,13 @@ export function createSceneManager(canvas) {
 
   function setMode(nextMode) {
     mode = nextMode;
-    controls.enabled = nextMode === 'select_chassis';
+    const isTurntable = nextMode === 'select_chassis' || nextMode === 'garage';
+    controls.enabled = isTurntable;
     hands.group.visible = nextMode === 'play';
 
-    if (nextMode === 'select_chassis') {
+    if (isTurntable) {
       const s = getAspectDistanceScale();
-      controls.target.set(0, 0.65, 0);
+      controls.target.set(0, nextMode === 'garage' ? 0.45 : 0.65, 0);
       camera.position.set(4.35 * s, 2.25 * s, 5.25 * s);
       controls.update();
     } else if (nextMode === 'play') {
@@ -160,10 +161,10 @@ export function createSceneManager(canvas) {
     }
   }
 
-  function setShowcaseChassis(chassis) {
+  function setShowcaseChassis(chassis, mods = null) {
     clearActors();
-    showcaseGroup = buildStarterChassis3D(chassis);
-    showcaseGroup.position.y = mode === 'select_chassis' ? 0.16 : 0;
+    showcaseGroup = buildStarterChassis3D(chassis, mods);
+    showcaseGroup.position.y = mode === 'select_chassis' || mode === 'garage' ? 0.16 : 0;
     showcasePop = 0.001;
     scene.add(showcaseGroup);
   }
@@ -280,7 +281,7 @@ export function createSceneManager(canvas) {
       const r = 6.2 * scale;
       camera.position.set(Math.sin(ang) * r, 2.55, Math.cos(ang) * r);
       camera.lookAt(0, 0.72, 0);
-    } else if (mode === 'select_chassis') {
+    } else if (mode === 'select_chassis' || mode === 'garage') {
       controls.update();
     } else if (mode === 'play') {
       camera.position.lerp(camTargetPos, Math.min(1, dt * 7.0));

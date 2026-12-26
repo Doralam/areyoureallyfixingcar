@@ -3,11 +3,44 @@ import { createSceneManager } from './three/SceneManager.js';
 import { getState, subscribe } from './state.js';
 import { mountTitleView } from './components/TitleView.js';
 import { mountChassisSelectView } from './components/ChassisSelectView.js';
+import { mountGarageView } from './components/GarageView.js';
 import { mountPlayView } from './components/PlayView.js';
 
+// ===== Bulletproof Mobile / iOS Safari Anti-Zoom Guards =====
+document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+document.addEventListener('dblclick', (e) => e.preventDefault());
+
+let lastTouchEndMs = 0;
+document.addEventListener(
+  'touchend',
+  (e) => {
+    const now = Date.now();
+    if (now - lastTouchEndMs <= 320) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !target.closest('button, input, a')) {
+        e.preventDefault();
+      }
+    }
+    lastTouchEndMs = now;
+  },
+  { passive: false },
+);
+
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches && e.touches.length > 1) {
+      e.preventDefault();
+    }
+  },
+  { passive: false },
+);
+
+// ===== App Mount =====
 const appEl = document.getElementById('app');
 
-// Persistent 9:16 mobile frame housing fullscreen WebGL canvas + non-blocking UI overlay
 const frameEl = document.createElement('main');
 frameEl.className = 'phone-frame';
 
@@ -26,9 +59,9 @@ const sceneManager = createSceneManager(canvasEl);
 let currentScreen = null;
 let currentCleanup = null;
 let playController = null;
+let garageController = null;
 let toastEl = null;
 
-// Unlock Web Audio on first user interaction
 const unlockAudioOnce = () => soundManager.unlock();
 window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, once: true });
 window.addEventListener('keydown', unlockAudioOnce, { passive: true, once: true });
@@ -55,6 +88,7 @@ function mountScreen(state) {
     currentCleanup = null;
   }
   playController = null;
+  garageController = null;
   currentScreen = state.screen;
   overlayEl.innerHTML = '';
 
@@ -62,6 +96,9 @@ function mountScreen(state) {
     currentCleanup = mountTitleView(overlayEl, sceneManager);
   } else if (state.screen === 'select_chassis') {
     currentCleanup = mountChassisSelectView(overlayEl, sceneManager);
+  } else if (state.screen === 'garage') {
+    garageController = mountGarageView(overlayEl, sceneManager);
+    currentCleanup = garageController.cleanup;
   } else {
     playController = mountPlayView(overlayEl, sceneManager, canvasEl);
     currentCleanup = playController.cleanup;
@@ -95,6 +132,11 @@ subscribe((state) => {
     renderToast(state.toast);
     return;
   }
+  if (state.screen === 'garage' && garageController) {
+    garageController.update(state);
+    renderToast(state.toast);
+    return;
+  }
   if (state.screen === 'play' && playController) {
     playController.update(state);
   }
@@ -103,7 +145,6 @@ subscribe((state) => {
 
 mountScreen(getState());
 
-// Single unified render & gameplay loop
 let lastTs = null;
 function animate(ts) {
   if (lastTs === null) lastTs = ts;

@@ -1470,6 +1470,403 @@ button.hud-pill:active {
   box-shadow: 0 3px 0 #57534E;
 }
 
+/* ==================== Anti-Zoom Touch Rules ==================== */
+
+html,
+body,
+#app,
+.phone-frame,
+button,
+.btn,
+.chip-btn,
+.view-tab,
+.mod-chip,
+.garage-tab {
+  touch-action: manipulation;
+}
+
+.webgl-canvas,
+.repair-thumb-btn {
+  touch-action: none;
+}
+
+/* ==================== Title Garage CTA ==================== */
+
+.title-garage-cta {
+  width: 100%;
+  max-width: 280px;
+  padding: 12px 20px;
+  font-size: 16px;
+  border-radius: 16px;
+}
+
+/* ==================== Slim HUD, Big Timer & Progress Bar ==================== */
+
+.play-layer {
+  padding: 6px 8px 8px;
+}
+
+.hud-bar-slim {
+  align-items: center;
+  gap: 5px;
+}
+
+.hud-pill.is-lv-static {
+  background: #FEF3C7;
+  color: var(--espresso);
+  font-size: 11.5px;
+  padding: 3px 8px;
+}
+
+.timer-badge {
+  background: var(--cream);
+  border: 2.5px solid var(--espresso);
+  color: var(--jade);
+  border-radius: 999px;
+  padding: 3px 12px;
+  font-family: var(--font-num);
+  font-size: 17px;
+  font-weight: 900;
+  box-shadow: 0 2.5px 0 var(--espresso);
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+.timer-badge.is-urgent {
+  background: var(--signal-red);
+  color: #FFFFFF;
+  border-color: #FFFFFF;
+  box-shadow: 0 3px 0 var(--signal-red-dark), 0 0 18px rgba(220, 38, 38, 0.75);
+  animation: timerUrgent 0.45s ease-in-out infinite alternate;
+}
+
+.timer-bar-track {
+  width: 100%;
+  height: 7px;
+  background: rgba(51, 34, 25, 0.55);
+  border: 1.5px solid var(--espresso);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.timer-bar-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #22C55E 0%, #FACC15 65%, #F97316 100%);
+  border-radius: 999px;
+  transition: width 0.08s linear;
+}
+
+.timer-bar-fill.is-urgent {
+  background: var(--signal-red);
+  animation: vignettePulse 0.28s infinite alternate;
+}
+
+/* ==================== Minimal Pins & Upward-Offset Hold Pill ==================== */
+
+.repair-pin {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: rgba(22, 163, 74, 0.94);
+  border: 2px solid #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45), 0 0 10px rgba(34, 197, 94, 0.7);
+  animation: gentleBob 0.85s ease-in-out infinite alternate;
+}
+
+.repair-pin.is-selected {
+  transform: translate(-50%, -50%) scale(1.18);
+  border-color: #FEF08A;
+}
+
+.hold-pill {
+  transform: translate(-50%, -50%);
+}
+
+/* ==================== Bottom-Right Thumb Repair Button ==================== */
+
+.thumb-action-row {
+  display: flex;
+  justify-content: flex-end;
+  pointer-events: none;
+  min-height: 0;
+}
+
+.repair-thumb-btn {
+  appearance: none;
+  pointer-events: auto;
+  position: relative;
+  overflow: hidden;
+  border: 2.5px solid var(--espresso);
+  border-radius: 16px;
+  background: linear-gradient(180deg, #22C55E 0%, #16A34A 100%);
+  color: #FFFFFF;
+  padding: 9px 15px;
+  min-width: 176px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 0 #14532D, 0 8px 20px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+.repair-thumb-btn.is-holding {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #14532D;
+}
+
+.repair-thumb-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: rgba(254, 240, 138, 0.38);
+  pointer-events: none;
+}
+
+.repair-thumb-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.15;
+}
+
+.rt-title {
+  font-size: 13.5px;
+  font-weight: 900;
+  text-shadow: 0 1px 0 rgba(20, 83, 45, 0.7);
+}
+
+.rt-sub {
+  font-size: 10px;
+  font-weight: 800;
+  color: #DCFCE7;
+}
+
+/* ==================== Pre-Shift Job Order Modal ==================== */
+
+.job-order-card {
+  gap: 9px;
+}
+
+.job-tasks-box {
+  background: #F0FDF4;
+  border: 2px solid #16A34A;
+  border-radius: 13px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.job-box-label {
+  font-size: 11px;
+  font-weight: 900;
+  color: #166534;
+}
+
+.job-task-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--espresso);
+}
+
+.job-zone-tag {
+  background: #16A34A;
+  color: #FFFFFF;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+
+.job-loss-warn {
+  margin-top: 3px;
+  background: #FEE2E2;
+  border: 1.5px solid #DC2626;
+  color: #991B1B;
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* ==================== 3D Garage Customizer View ==================== */
+
+.garage-layer {
+  justify-content: space-between;
+  padding: 12px 10px 14px;
+}
+
+.garage-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.garage-title-pill {
+  flex: 1 1 auto;
+  text-align: center;
+  background: rgba(255, 248, 236, 0.94);
+  border: 2px solid var(--espresso);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--espresso);
+  box-shadow: 0 2.5px 0 var(--espresso);
+}
+
+.garage-drawer {
+  pointer-events: auto;
+  background: rgba(255, 248, 236, 0.95);
+  border: 2.5px solid var(--espresso);
+  border-radius: 20px;
+  padding: 9px 10px 10px;
+  box-shadow: 0 5px 0 var(--espresso), 0 14px 32px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.garage-tabs {
+  display: flex;
+  gap: 5px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+
+.garage-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.garage-tab {
+  appearance: none;
+  flex: 0 0 auto;
+  border: 2px solid #D6BE9C;
+  background: #FFFDF8;
+  color: var(--espresso);
+  border-radius: 999px;
+  padding: 5px 10px;
+  font-size: 11.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.garage-tab.is-active {
+  background: var(--amber);
+  border-color: var(--espresso);
+  color: #FFFDF8;
+}
+
+.garage-tab.is-locked {
+  opacity: 0.52;
+}
+
+.garage-items-strip {
+  display: flex;
+  gap: 7px;
+  overflow-x: auto;
+  padding: 2px 1px 4px;
+  scrollbar-width: none;
+}
+
+.garage-items-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.mod-chip {
+  appearance: none;
+  flex: 0 0 84px;
+  border: 2px solid #D6BE9C;
+  background: #FFFDF8;
+  border-radius: 13px;
+  padding: 7px 5px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.mod-chip.is-selected {
+  border-color: var(--amber);
+  background: #FFEDD5;
+  box-shadow: 0 2.5px 0 var(--amber-dark);
+}
+
+.mod-swatch {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 2px solid var(--espresso);
+  box-shadow: inset 0 2px 4px rgba(255, 255, 255, 0.4);
+}
+
+.mod-icon-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--cream-deep);
+  border: 1.5px solid var(--espresso);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.mod-chip-name {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--espresso);
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.mod-chip-tag {
+  font-family: var(--font-num);
+  font-size: 10px;
+  font-weight: 900;
+  color: var(--amber-dark);
+}
+
+.mod-chip-tag.is-owned {
+  color: var(--ink-muted);
+}
+
+.mod-chip-tag.is-on {
+  color: #166534;
+}
+
+.garage-cta-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.garage-cta-row {
+  display: flex;
+  gap: 7px;
+}
+
 /* ==================== Keyframes ==================== */
 
 @keyframes vignettePulse {
@@ -1521,4 +1918,9 @@ button.hud-pill:active {
 @keyframes toastIn {
   0% { transform: translate(-50%, -8px); opacity: 0; }
   100% { transform: translate(-50%, 0); opacity: 1; }
+}
+
+@keyframes timerUrgent {
+  0% { transform: scale(1); }
+  100% { transform: scale(1.1); }
 }

@@ -5,9 +5,8 @@ import {
   getPrestigeLevel,
   getShiftEconomics,
   getRepairProgress,
+  beginShiftWork,
   toggleMute,
-  toggleAiPopover,
-  setTestCustomerOverride,
   setCameraView,
   getRemainingCountByView,
   showToast,
@@ -24,6 +23,7 @@ import {
 } from '../state.js';
 
 const RING_CIRC = 2 * Math.PI * 16;
+const VIEW_LABELS = { front: '車頭', wheel: '車轆', cabin: '車廂' };
 
 function formatSignedMoney(val) {
   return val >= 0 ? `+$${val.toLocaleString()}` : `-$${Math.abs(val).toLocaleString()}`;
@@ -32,6 +32,55 @@ function formatSignedMoney(val) {
 function buildModalHtml(shift) {
   const modal = shift.modal;
   if (!modal) return '';
+
+  if (modal.type === 'job_order') {
+    const loss = Math.max(0, shift.operatingCost - shift.honestFee);
+    const taskListHtml = (shift.repairs || [])
+      .map((r, idx) => {
+        const def = getRepairTaskDef(r.taskId);
+        if (!def) return '';
+        const num = idx === 0 ? '①' : idx === 1 ? '②' : `${idx + 1}.`;
+        return `
+          <div class="job-task-row">
+            <span><strong>${num}</strong> 修補「${def.name}」</span>
+            <span class="job-zone-tag">${VIEW_LABELS[def.viewZone] || ''}</span>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <div class="modal-backdrop">
+        <div class="modal-card job-order-card">
+          <span class="modal-kicker">📋 維修工作單</span>
+          <h2 class="modal-title">Lv.${shift.car.level} ${shift.car.name} · ${shift.customer.name}</h2>
+          <div class="review-box">
+            <p class="review-quote">「${shift.customer.introLine || '師傅唔該幫手整好佢！'}」</p>
+          </div>
+          <div class="job-tasks-box">
+            <div class="job-box-label">必須完成維修項目（個客望住都整得）</div>
+            ${taskListHtml}
+          </div>
+          <div class="breakdown-box">
+            <div class="breakdown-row">
+              <span>正價維修費</span>
+              <span class="val">+$${shift.honestFee.toLocaleString()}</span>
+            </div>
+            <div class="breakdown-row is-loss">
+              <span>車房成本</span>
+              <span class="val">-$${shift.operatingCost.toLocaleString()}</span>
+            </div>
+            <div class="job-loss-warn">
+              淨整會蝕 $${loss.toLocaleString()}！趁佢唔覺意拆件補數！
+            </div>
+          </div>
+          <button type="button" class="btn btn-primary btn-block" data-modal-action="begin-work">
+            開始動工（${shift.maxTime}s）
+          </button>
+        </div>
+      </div>
+    `;
+  }
 
   if (modal.type === 'rare_choice') {
     const p = modal.part;
@@ -44,7 +93,7 @@ function buildModalHtml(shift) {
             <div class="rare-showcase-name">${p.name}</div>
             <div class="rare-showcase-price">劏車場回收價：$${p.price.toLocaleString()}</div>
           </div>
-          <p class="modal-body">直接賣出去補貼盈虧，定係留返第 3 階段裝落自己架車？</p>
+          <p class="modal-body">直接賣出去補貼盈虧，定係留返日後裝落自己架車？</p>
           <div class="modal-actions">
             <button type="button" class="btn btn-gold btn-block" data-modal-action="rare-sell">
               賣去劏車場 (+$${p.price.toLocaleString()})
@@ -80,7 +129,7 @@ function buildModalHtml(shift) {
               <span class="val">+$${modal.honestFee.toLocaleString()}</span>
             </div>
             <div class="breakdown-row is-loss">
-              <span>燈油火蠟＋零件成本</span>
+              <span>車房成本</span>
               <span class="val">-$${modal.operatingCost.toLocaleString()}</span>
             </div>
             <div class="breakdown-row">
@@ -106,6 +155,7 @@ function buildModalHtml(shift) {
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">接下一架車</button>
+            <button type="button" class="btn btn-jade btn-block" data-modal-action="go-garage">🔧 去車庫改車</button>
             <button type="button" class="btn btn-ghost btn-block" data-modal-action="go-title">返門口</button>
           </div>
         </div>
@@ -167,22 +217,38 @@ export function mountPlayView(container, sceneManager, canvasEl) {
   container.appendChild(root);
 
   let loadedShiftRef = null;
-  let holdTarget = null; // { kind: 'repair'|'steal', slotIndex, lugnutIndex, repairIndex, def, elapsedMs, durationMs, sparkCd, screenX, screenY }
+  let holdTarget = null;
+  let selectedRepairIndex = null;
   let lastAiState = null;
   let lastBubble = null;
   let lastTimerStr = '';
   let lastCashStr = '';
   let lastModalRef = undefined;
-  let lastPopoverOpen = null;
   let lastView = null;
   let lastCountsSig = '';
   let lastObjSig = '';
+  let lastTickSlot = null;
 
   function loadShiftInto3D(shift) {
     loadedShiftRef = shift;
+    selectedRepairIndex = null;
+    lastTickSlot = null;
     sceneManager.setMode('play');
     sceneManager.loadPlayShift(shift.car, shift.customer, shift.parts, shift.repairs);
     buildHudShell();
+  }
+
+  function getActiveViewRepair(shift) {
+    if (!shift) return null;
+    const candidates = (shift.repairs || []).filter((r) => {
+      if (r.fixed) return false;
+      const def = getRepairTaskDef(r.taskId);
+      return def && def.viewZone === shift.cameraView;
+    });
+    if (candidates.length === 0) return null;
+    const chosen = candidates.find((c) => c.repairIndex === selectedRepairIndex) || candidates[0];
+    selectedRepairIndex = chosen.repairIndex;
+    return { ...chosen, def: getRepairTaskDef(chosen.taskId) };
   }
 
   function spawnFloatText(xPx, yPx, text, variant = '') {
@@ -191,7 +257,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const el = document.createElement('div');
     el.className = `fx-float ${variant}`;
     el.style.left = `${Math.max(52, Math.min(fx.clientWidth - 52, xPx))}px`;
-    el.style.top = `${Math.max(82, Math.min(fx.clientHeight - 100, yPx))}px`;
+    el.style.top = `${Math.max(82, Math.min(fx.clientHeight - 110, yPx))}px`;
     el.textContent = text;
     fx.appendChild(el);
     window.setTimeout(() => el.remove(), 1180);
@@ -202,18 +268,26 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (pill) pill.style.display = 'none';
   }
 
+  function updateRepairThumbProgress(progress01) {
+    const fill = root.querySelector('#repair-thumb-fill');
+    if (fill) {
+      fill.style.width = `${Math.min(100, Math.max(0, progress01 * 100)).toFixed(1)}%`;
+    }
+  }
+
   function showOrUpdateHoldPill(xPx, yPx, target, progress01) {
     const pill = root.querySelector('#hold-pill');
     if (!pill) return;
     const frameW = root.clientWidth || 360;
     const clampedX = Math.max(96, Math.min(frameW - 96, xPx));
-    const clampedY = Math.max(132, yPx);
+    // Always float 86px ABOVE fingertip so thumb never covers the label or ring!
+    const offsetY = Math.max(122, yPx - 86);
     const isRepair = target.kind === 'repair';
     const isRare = !isRepair && Boolean(target.def.isRare);
 
     pill.style.display = 'inline-flex';
     pill.style.left = `${clampedX}px`;
-    pill.style.top = `${clampedY}px`;
+    pill.style.top = `${offsetY}px`;
     pill.classList.toggle('is-repair', isRepair);
     pill.classList.toggle('is-steal', !isRepair);
     pill.classList.toggle('is-rare', isRare);
@@ -236,6 +310,9 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     soundManager.stopDismantle();
     if (holdTarget.kind === 'repair') {
       sceneManager.setRepairHolding(holdTarget.repairIndex, false);
+      updateRepairThumbProgress(0);
+      const tb = root.querySelector('#repair-thumb-btn');
+      if (tb) tb.classList.remove('is-holding');
     } else {
       sceneManager.setPartHolding(holdTarget.slotIndex, holdTarget.lugnutIndex, false);
     }
@@ -249,6 +326,42 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       s.shift.holdingRepairIndex = null;
       s.shift.holdingProgress = 0;
     }
+  }
+
+  function beginRepairHold(repairIndex, { viaThumb = false, screenX = 180, screenY = 360 } = {}) {
+    const s = getState();
+    const shift = s.shift;
+    if (!shift || isShiftPaused()) return;
+    const rep = shift.repairs[repairIndex];
+    if (!rep || rep.fixed) return;
+    const def = getRepairTaskDef(rep.taskId);
+    if (!def) return;
+
+    soundManager.unlock();
+    stopHolding();
+    holdTarget = {
+      kind: 'repair',
+      repairIndex,
+      viaThumb,
+      def,
+      elapsedMs: 0,
+      durationMs: def.holdMs,
+      sparkCd: 90,
+      screenX,
+      screenY,
+    };
+    shift.holdingKind = 'repair';
+    shift.holdingRepairIndex = repairIndex;
+    shift.holdingProgress = 0;
+    sceneManager.setRepairHolding(repairIndex, true);
+    if (viaThumb) {
+      const tb = root.querySelector('#repair-thumb-btn');
+      if (tb) tb.classList.add('is-holding');
+      updateRepairThumbProgress(0);
+    } else {
+      showOrUpdateHoldPill(screenX, screenY, holdTarget, 0);
+    }
+    soundManager.startDismantle(0);
   }
 
   function onCanvasPointerDown(e) {
@@ -267,33 +380,12 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const screenY = e.clientY - rect.top;
 
     if (hit.kind === 'repair') {
-      const rep = shift.repairs[hit.repairIndex];
-      if (!rep || rep.fixed) return;
-      const def = getRepairTaskDef(hit.taskId);
-      if (!def) return;
-
-      // SAFE! Repairing NEVER gets busted even while customer is staring!
-      stopHolding();
-      holdTarget = {
-        kind: 'repair',
-        repairIndex: hit.repairIndex,
-        def,
-        elapsedMs: 0,
-        durationMs: def.holdMs,
-        sparkCd: 90,
-        screenX,
-        screenY,
-      };
-      shift.holdingKind = 'repair';
-      shift.holdingRepairIndex = hit.repairIndex;
-      shift.holdingProgress = 0;
-      sceneManager.setRepairHolding(hit.repairIndex, true);
-      showOrUpdateHoldPill(screenX, screenY, holdTarget, 0);
-      soundManager.startDismantle(0);
+      selectedRepairIndex = hit.repairIndex;
+      syncRepairThumbBtn(shift);
+      beginRepairHold(hit.repairIndex, { viaThumb: false, screenX, screenY });
       return;
     }
 
-    // Stealable part
     const slot = shift.parts[hit.partSlotIndex];
     if (!slot || slot.removed) return;
     const def = getPartDef(hit.partId);
@@ -332,25 +424,30 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const s = getState();
     const shift = s.shift;
     if (!shift) return;
-    const lv = getPrestigeLevel(s.save.reputation);
+    const lv = getPrestigeLevel(s.save.reputation, s.save.stats.totalVictims);
 
     root.innerHTML = `
       <div class="danger-vignette" id="danger-vignette"></div>
 
       <div class="hud-top-wrap">
-        <div class="hud-bar">
+        <div class="hud-bar hud-bar-slim">
           <div class="hud-pills-left">
             <span class="hud-pill is-cash" id="hud-cash">$${s.save.cash.toLocaleString()}</span>
-            <button type="button" class="hud-pill" id="hud-lv-btn">Lv.${lv} ▾</button>
-            <span class="hud-pill is-timer" id="hud-timer">${Math.ceil(shift.timeLeft)}s</span>
+            <span class="hud-pill is-lv-static">Lv.${lv}</span>
           </div>
 
+          <div class="timer-badge" id="hud-timer">⏱ ${Math.ceil(shift.timeLeft)}s</div>
+
           <div class="hud-pills-right">
-            <button type="button" class="chip-btn" id="nav-garage-btn" title="我的車庫（第 3 階段）">🔧<span class="chip-dot">3</span></button>
+            <button type="button" class="chip-btn" id="nav-garage-btn" title="我的車庫" aria-label="我的車庫">🔧</button>
             <button type="button" class="chip-btn" id="nav-shop-btn" title="商店（第 2 階段）">🛒<span class="chip-dot">2</span></button>
             <button type="button" class="chip-btn" id="nav-codex-btn" title="圖鑑（第 2 階段）">📖<span class="chip-dot">2</span></button>
             <button type="button" class="chip-btn" id="hud-mute-btn" aria-label="開關音效">${s.save.settings.muted ? '🔇' : '🔊'}</button>
           </div>
+        </div>
+
+        <div class="timer-bar-track">
+          <div class="timer-bar-fill" id="timer-bar-fill" style="width:100%;"></div>
         </div>
 
         <div class="obj-bar">
@@ -358,35 +455,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           <div class="obj-pill is-loss" id="obj-profit"></div>
         </div>
 
-        <div class="hud-sub-row">
-          <span class="shift-tag">Lv.${shift.car.level} ${shift.car.name} · ${shift.customer.name}</span>
-          <span class="shift-cost-mini">正價 $${shift.honestFee} / 成本 $${shift.operatingCost}</span>
-        </div>
-
-        <div class="ai-popover" id="ai-popover" style="display:${s.aiPopoverOpen ? 'flex' : 'none'}">
-          <div class="ai-popover-head">
-            <span>客人 AI 試玩切換</span>
-            <button type="button" class="chip-btn" id="ai-popover-close" style="width:24px;height:24px;font-size:12px;">✕</button>
-          </div>
-          ${[
-            { id: 'auto', label: '跟威望自動配對', sub: `Lv.${lv}` },
-            { id: 'uncle', label: 'Lv.1 佛系阿叔', sub: '睇馬經' },
-            { id: 'enthusiast', label: 'Lv.2 醒目車迷', sub: '查車章' },
-            { id: 'rich_kid', label: 'Lv.3 奄尖富二代', sub: '成日擰頭' },
-            { id: 'cctv', label: 'Lv.4 人肉 CCTV', sub: '假動作' },
-          ]
-            .map(
-              (o) => `
-            <button type="button" class="ai-opt ${s.testCustomerOverride === o.id ? 'is-active' : ''}" data-ai-mode="${o.id}">
-              <span>${o.label}</span>
-              <small>${o.sub}</small>
-            </button>
-          `,
-            )
-            .join('')}
-        </div>
-
-        <div class="customer-alert-wrap">
+        <div class="customer-alert-wrap" id="customer-alert-wrap" style="display:none;">
           <div class="alert-banner is-safe" id="alert-banner"></div>
           <div class="speech-bubble" id="speech-bubble"></div>
         </div>
@@ -410,14 +479,15 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       <div class="fx-layer" id="fx-layer"></div>
 
       <div class="bottom-area">
-        ${
-          shift.showFirstCarGuide
-            ? `<div class="first-car-guide" id="first-car-guide">
-                <div>① 長按綠色 🔧 整好架車（個客望住都整得）</div>
-                <div>② 正價唔夠回本！趁個客唔望偷拆其他零件賺錢</div>
-              </div>`
-            : ''
-        }
+        <div class="thumb-action-row">
+          <button type="button" class="repair-thumb-btn" id="repair-thumb-btn" style="display:none;">
+            <span class="repair-thumb-fill" id="repair-thumb-fill"></span>
+            <span class="repair-thumb-content">
+              <span class="rt-title" id="rt-title">🔧 長按維修</span>
+              <span class="rt-sub">望住都整得</span>
+            </span>
+          </button>
+        </div>
 
         <div class="play-bottom-dock">
           <div class="view-tabs view-tabs-3">
@@ -439,7 +509,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           </div>
           <button type="button" class="btn handover-dock-btn is-locked" id="handover-btn">
             <span class="h-main" id="handover-main">未整完</span>
-            <span class="h-sub" id="handover-sub">按綠色🔧</span>
+            <span class="h-sub" id="handover-sub">按右下🔧</span>
           </button>
         </div>
       </div>
@@ -448,14 +518,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     `;
 
     root.querySelector('#hud-mute-btn').addEventListener('click', () => toggleMute());
-    root.querySelector('#hud-lv-btn').addEventListener('click', () => toggleAiPopover());
-    root.querySelector('#ai-popover-close').addEventListener('click', () => toggleAiPopover(false));
-    root.querySelectorAll('[data-ai-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => setTestCustomerOverride(btn.dataset.aiMode));
-    });
     root.querySelector('#nav-garage-btn').addEventListener('click', () => {
+      stopHolding();
       soundManager.playUiClick();
-      showToast('「我的車庫（9大改裝＋自畫車章）」第 3 階段開放');
+      setScreen('garage');
     });
     root.querySelector('#nav-shop-btn').addEventListener('click', () => {
       soundManager.playUiClick();
@@ -465,12 +531,28 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       soundManager.playUiClick();
       showToast('「黑心圖鑑＋15 款客車」第 2 階段開放');
     });
+
     root.querySelectorAll('.view-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         stopHolding();
+        selectedRepairIndex = null;
         setCameraView(tab.dataset.view);
       });
     });
+
+    const thumbBtn = root.querySelector('#repair-thumb-btn');
+    thumbBtn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const sNow = getState();
+      const activeRep = getActiveViewRepair(sNow.shift);
+      if (activeRep) {
+        beginRepairHold(activeRep.repairIndex, { viaThumb: true });
+      }
+    });
+    thumbBtn.addEventListener('pointerup', () => stopHolding());
+    thumbBtn.addEventListener('pointercancel', () => stopHolding());
+    thumbBtn.addEventListener('contextmenu', (e) => e.preventDefault());
+
     root.querySelector('#handover-btn').addEventListener('click', () => {
       soundManager.unlock();
       resolveHandover({ timedOut: false });
@@ -481,7 +563,6 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     lastTimerStr = '';
     lastCashStr = '';
     lastModalRef = undefined;
-    lastPopoverOpen = s.aiPopoverOpen;
     lastView = null;
     lastCountsSig = '';
     lastObjSig = '';
@@ -489,7 +570,21 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     syncObjectives(shift);
     syncAlertUi(shift);
     syncViewTabs(shift);
+    syncRepairThumbBtn(shift);
     syncModal(shift);
+  }
+
+  function syncRepairThumbBtn(shift) {
+    const btn = root.querySelector('#repair-thumb-btn');
+    const titleEl = root.querySelector('#rt-title');
+    if (!btn || !titleEl) return;
+    const activeRep = getActiveViewRepair(shift);
+    if (!activeRep) {
+      btn.style.display = 'none';
+      return;
+    }
+    btn.style.display = 'flex';
+    titleEl.textContent = `🔧 長按維修：${activeRep.def.name}`;
   }
 
   function syncObjectives(shift) {
@@ -506,7 +601,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         repEl.textContent = '✅ 可交車';
       } else {
         repEl.className = 'obj-pill is-repair-todo';
-        repEl.textContent = `🔧 整車進度：${rep.done}/${rep.total}`;
+        repEl.textContent = `🔧 整車 ${rep.done}/${rep.total}`;
       }
     }
 
@@ -514,10 +609,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (profEl) {
       if (eco.netProfit < 0) {
         profEl.className = 'obj-pill is-loss';
-        profEl.textContent = `💰 盈虧：${formatSignedMoney(eco.netProfit)}（仲蝕緊！）`;
+        profEl.textContent = `💰 ${formatSignedMoney(eco.netProfit)}（仲蝕緊）`;
       } else {
         profEl.className = 'obj-pill is-profit';
-        profEl.textContent = `💰 盈虧：${formatSignedMoney(eco.netProfit)}（有錢賺！）`;
+        profEl.textContent = `💰 ${formatSignedMoney(eco.netProfit)}（有賺！）`;
       }
     }
 
@@ -528,11 +623,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       if (!rep.allDone) {
         hBtn.className = 'btn handover-dock-btn is-locked';
         hMain.textContent = '未整完';
-        hSub.textContent = '按綠色🔧';
+        hSub.textContent = '按右下🔧';
       } else if (eco.netProfit < 0) {
         hBtn.className = 'btn btn-primary handover-dock-btn';
         hMain.textContent = '交車結算';
-        hSub.textContent = '仲蝕緊，偷多件？';
+        hSub.textContent = '仲蝕，偷多件？';
       } else {
         hBtn.className = 'btn btn-gold handover-dock-btn';
         hMain.textContent = '交車結算';
@@ -548,14 +643,19 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     lastAiState = aiState;
     lastBubble = bubble;
 
+    const wrap = root.querySelector('#customer-alert-wrap');
     const banner = root.querySelector('#alert-banner');
     const speech = root.querySelector('#speech-bubble');
     const vig = root.querySelector('#danger-vignette');
 
-    if (banner) {
+    // Keep upper-middle clean when customer is distracted; show bold banners when warning/watching/away!
+    const showAlert = aiState !== 'distracted';
+    if (wrap) wrap.style.display = showAlert ? 'flex' : 'none';
+
+    if (banner && showAlert) {
       if (aiState === 'watching') {
         banner.className = 'alert-banner is-danger';
-        banner.innerHTML = `<span class="alert-badge-icon">!</span><span>𥄫實你！快放手（整車照整得）</span>`;
+        banner.innerHTML = `<span class="alert-badge-icon">!</span><span>𥄫實你！快放手</span>`;
       } else if (aiState === 'fakeout_peek') {
         banner.className = 'alert-banner is-danger';
         banner.innerHTML = `<span class="alert-badge-icon">!</span><span>陰濕伸頭！偷拆快縮手</span>`;
@@ -565,13 +665,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       } else if (aiState === 'away') {
         banner.className = 'alert-banner is-safe';
         banner.textContent = '行開咗・趁機快拆！';
-      } else {
-        banner.className = 'alert-banner is-safe';
-        banner.textContent = '冇望住・整車偷件都得';
       }
     }
 
-    if (speech) {
+    if (speech && showAlert) {
       speech.textContent = bubble;
       speech.classList.toggle('is-fakeout', aiState === 'fakeout_peek');
     }
@@ -589,6 +686,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       root.querySelectorAll('.view-tab').forEach((el) => {
         el.classList.toggle('is-active', el.dataset.view === shift.cameraView);
       });
+      syncRepairThumbBtn(shift);
     }
 
     const counts = getRemainingCountByView(shift);
@@ -602,10 +700,9 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           pip.textContent = String(counts[k].steal);
           pip.style.display = counts[k].steal > 0 ? 'inline-flex' : 'none';
         }
-        if (rpip) {
-          rpip.style.display = counts[k].repair > 0 ? 'inline-flex' : 'none';
-        }
+        if (rpip) rpip.style.display = counts[k].repair > 0 ? 'inline-flex' : 'none';
       });
+      syncRepairThumbBtn(shift);
     }
   }
 
@@ -619,12 +716,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
+    // Tiny clean green dot pins (24x24) so the 3D car stays completely visible!
     layer.innerHTML = markers
-      .filter((m) => m.inFront && m.x > -40 && m.x < w + 40 && m.y > 40 && m.y < h - 40)
+      .filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 76 && m.y < h - 86)
       .map(
         (m) => `
-        <div class="repair-marker" style="left:${Math.max(46, Math.min(w - 46, m.x)).toFixed(0)}px;top:${Math.max(120, Math.min(h - 110, m.y)).toFixed(0)}px;">
-          🔧 維修
+        <div class="repair-pin ${m.repairIndex === selectedRepairIndex ? 'is-selected' : ''}"
+          style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px;">
+          🔧
         </div>
       `,
       )
@@ -641,9 +740,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     slot.querySelectorAll('[data-modal-action]').forEach((btn) => {
       btn.addEventListener('click', () => {
         const act = btn.dataset.modalAction;
-        if (act === 'rare-sell') decideRarePart('sell');
+        if (act === 'begin-work') beginShiftWork();
+        else if (act === 'rare-sell') decideRarePart('sell');
         else if (act === 'rare-keep') decideRarePart('keep');
         else if (act === 'next-shift') startNewShift();
+        else if (act === 'go-garage') setScreen('garage');
         else if (act === 'go-title') setScreen('title');
       });
     });
@@ -667,13 +768,6 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const muteBtn = root.querySelector('#hud-mute-btn');
     if (muteBtn) muteBtn.textContent = s.save.settings.muted ? '🔇' : '🔊';
 
-    if (lastPopoverOpen !== s.aiPopoverOpen) {
-      lastPopoverOpen = s.aiPopoverOpen;
-      const pop = root.querySelector('#ai-popover');
-      if (pop) pop.style.display = s.aiPopoverOpen ? 'flex' : 'none';
-      if (s.aiPopoverOpen) stopHolding();
-    }
-
     syncObjectives(s.shift);
     syncAlertUi(s.shift);
     syncViewTabs(s.shift);
@@ -689,13 +783,32 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     if (!isShiftPaused()) {
       shift.timeLeft = Math.max(0, shift.timeLeft - dtSec);
-      const tStr = `${Math.ceil(shift.timeLeft)}s`;
+      const tSecInt = Math.ceil(shift.timeLeft);
+      const isUrgent = shift.timeLeft <= 10;
+      const tStr = `⏱ ${tSecInt}s`;
+
+      const barFill = root.querySelector('#timer-bar-fill');
+      if (barFill) {
+        const pct = Math.max(0, Math.min(100, (shift.timeLeft / shift.maxTime) * 100));
+        barFill.style.width = `${pct.toFixed(1)}%`;
+        barFill.classList.toggle('is-urgent', isUrgent);
+      }
+
       if (tStr !== lastTimerStr) {
         lastTimerStr = tStr;
         const tEl = root.querySelector('#hud-timer');
         if (tEl) {
           tEl.textContent = tStr;
-          tEl.classList.toggle('is-urgent', shift.timeLeft <= 8);
+          tEl.classList.toggle('is-urgent', isUrgent);
+        }
+      }
+
+      // Heartbeat + tick sound escalating during final 10 seconds!
+      if (isUrgent && shift.timeLeft > 0) {
+        const tickSlot = shift.timeLeft <= 5 ? Math.floor(shift.timeLeft * 2) : Math.floor(shift.timeLeft);
+        if (tickSlot !== lastTickSlot) {
+          lastTickSlot = tickSlot;
+          soundManager.playCountdownTick(tSecInt);
         }
       }
 
@@ -710,7 +823,6 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           syncAlertUi(shift);
         }
 
-        // ONLY stealing gets caught while watched! Repairing is 100% legit cover!
         if (holdTarget && holdTarget.kind === 'steal' && isCustomerWatchingNow(shift)) {
           stopHolding();
           triggerCaughtMidShift();
@@ -720,7 +832,12 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           const p = Math.min(1, holdTarget.elapsedMs / holdTarget.durationMs);
           shift.holdingProgress = p;
           soundManager.updateDismantleProgress(p);
-          showOrUpdateHoldPill(holdTarget.screenX, holdTarget.screenY, holdTarget, p);
+
+          if (holdTarget.viaThumb) {
+            updateRepairThumbProgress(p);
+          } else {
+            showOrUpdateHoldPill(holdTarget.screenX, holdTarget.screenY, holdTarget, p);
+          }
 
           holdTarget.sparkCd -= dtMs;
           if (holdTarget.sparkCd <= 0) {
@@ -752,7 +869,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
                     res.def.hiddenCategory === 'limit_lugnut'
                       ? '吱呀…個轆鬆歪咗！'
                       : '吱呀…剩返一盞燈！';
-                  spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.42, warnMsg, 'is-creak');
+                  spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.4, warnMsg, 'is-creak');
                 }
               }
             }

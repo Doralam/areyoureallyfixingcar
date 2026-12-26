@@ -12,6 +12,7 @@ export const CUSTOMERS = {
     warningSec: 1.35,
     watchingRange: [1.8, 2.5],
     obviousSpotChance: 0,
+    introLine: '師傅唔該幫阿叔整好架車，我去旁邊睇下馬經先。',
     idleBubbles: [
       '今日第六場邊隻冷門好呢…',
       '師傅你慢慢整，我覆個孫先。',
@@ -50,6 +51,7 @@ export const CUSTOMERS = {
     warningSec: 1.05,
     watchingRange: [2.0, 2.8],
     obviousSpotChance: 0.85,
+    introLine: '師傅呢架我落重本養㗎，幫手整靚啲唔好少咗嘢呀！',
     idleBubbles: [
       '呢架我落重本改㗎…',
       '上討論區睇吓套鈴價先。',
@@ -92,6 +94,7 @@ export const CUSTOMERS = {
     warningSec: 0.9,
     watchingRange: [2.1, 3.0],
     obviousSpotChance: 0.25,
+    introLine: 'Bro 我趕時間去中環，快手整好唔好搞花我架戰車！',
     idleBubbles: [
       'Bro 我趕住去中環食飯。',
       '又係銀行啲人打嚟，煩死。',
@@ -136,6 +139,7 @@ export const CUSTOMERS = {
     fakeoutWarningSec: 0.62,
     fakeoutPeekSec: 1.5,
     obviousSpotChance: 0.3,
+    introLine: '我就企喺呢度𥄫實你！唔好以為我行開你就偷到雞呀！',
     watchingBubbles: [
       '我就企喺度𥄫實你！',
       '雙手抱胸，睇你點樣偷雞。',

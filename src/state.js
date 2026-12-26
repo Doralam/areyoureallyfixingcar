@@ -1,22 +1,16 @@
 import { loadSave, saveData, resetSave } from './utils/storage.js';
 import { soundManager } from './audio/SoundManager.js';
 import { getChassis } from './data/chassis.js';
+import { getModItem } from './data/mods.js';
 import { getPartDef, getRepairTaskDef, GENERIC_REVIEWS } from './data/parts.js';
 import { getCustomerDef, randomBetween, pickRandom } from './data/customers.js';
 import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts, buildShiftRepairs } from './data/customerCars.js';
 
-export function getPrestigeLevel(reputation = 0) {
-  if (reputation >= 900) return 4;
-  if (reputation >= 450) return 3;
-  if (reputation >= 150) return 2;
+export function getPrestigeLevel(reputation = 0, totalVictims = 0) {
+  if (reputation >= 650 || totalVictims >= 9) return 4;
+  if (reputation >= 320 || totalVictims >= 5) return 3;
+  if (reputation >= 120 || totalVictims >= 2) return 2;
   return 1;
-}
-
-export function getPrestigeNextThreshold(level) {
-  if (level <= 1) return 150;
-  if (level === 2) return 450;
-  if (level === 3) return 900;
-  return null;
 }
 
 const listeners = new Set();
@@ -26,9 +20,7 @@ soundManager.setMuted(Boolean(initialSave.settings.muted));
 
 const state = {
   save: initialSave,
-  screen: 'title', // 'title' | 'select_chassis' | 'play'
-  testCustomerOverride: 'auto', // 'auto' | 'uncle' | 'enthusiast' | 'rich_kid' | 'cctv'
-  aiPopoverOpen: false,
+  screen: 'title', // 'title' | 'select_chassis' | 'garage' | 'play'
   toast: null,
   shift: null,
 };
@@ -52,6 +44,123 @@ export function subscribe(fn) {
 
 function persist() {
   saveData(state.save);
+}
+
+function defaultModLoadout() {
+  return {
+    paint: 'stock',
+    wheels: 'stock',
+    spoiler: 'stock',
+    stance: 'stock',
+    body: 'stock',
+    lights: 'stock',
+    exhaust: 'stock',
+    decal: 'none',
+    plate: 'HK888',
+    special: 'none',
+    softTopOpen: false,
+  };
+}
+
+export function ensureStarterInitialized() {
+  if (!state.save.activeChassisId || state.save.ownedChassis.length === 0) {
+    state.save.activeChassisId = 'hatchback';
+    if (!state.save.ownedChassis.includes('hatchback')) {
+      state.save.ownedChassis.push('hatchback');
+    }
+  }
+  const id = state.save.activeChassisId;
+  if (!state.save.chassisMods[id]) {
+    state.save.chassisMods[id] = defaultModLoadout();
+  }
+  persist();
+}
+
+export function getActiveChassisMods(chassisId = state.save.activeChassisId) {
+  const id = chassisId || 'hatchback';
+  return {
+    ...defaultModLoadout(),
+    ...(state.save.chassisMods[id] || {}),
+  };
+}
+
+export function isModUnlocked(category, modId) {
+  if (modId === 'stock') return true;
+  const list = state.save.unlockedMods[category];
+  return Array.isArray(list) && list.includes(modId);
+}
+
+export function equipOrBuyMod(category, modId) {
+  soundManager.unlock();
+  ensureStarterInitialized();
+  const item = getModItem(category, modId);
+  if (!item) return { ok: false, reason: 'missing' };
+
+  const activeId = state.save.activeChassisId;
+  if (!state.save.chassisMods[activeId]) {
+    state.save.chassisMods[activeId] = defaultModLoadout();
+  }
+
+  if (isModUnlocked(category, modId)) {
+    state.save.chassisMods[activeId][category] = modId;
+    soundManager.playChassisSelect();
+    persist();
+    emit();
+    return { ok: true, bought: false };
+  }
+
+  if (state.save.cash < item.price) {
+    soundManager.playUiClick();
+    showToast(`唔夠現金！仲爭 $${(item.price - state.save.cash).toLocaleString()}`);
+    return { ok: false, reason: 'cash' };
+  }
+
+  state.save.cash -= item.price;
+  if (!Array.isArray(state.save.unlockedMods[category])) {
+    state.save.unlockedMods[category] = ['stock'];
+  }
+  state.save.unlockedMods[category].push(modId);
+  state.save.chassisMods[activeId][category] = modId;
+  state.save.reputation += item.rep || 25;
+  soundManager.playModInstall();
+  showToast(`已裝好「${item.name}」！威望 +${item.rep || 25}`);
+  persist();
+  emit();
+  return { ok: true, bought: true };
+}
+
+export function switchOrBuyChassis(chassisId) {
+  soundManager.unlock();
+  const chassis = getChassis(chassisId);
+  if (!chassis) return { ok: false };
+
+  if (state.save.ownedChassis.includes(chassis.id)) {
+    state.save.activeChassisId = chassis.id;
+    if (!state.save.chassisMods[chassis.id]) {
+      state.save.chassisMods[chassis.id] = defaultModLoadout();
+    }
+    soundManager.playChassisSelect();
+    persist();
+    emit();
+    return { ok: true, bought: false };
+  }
+
+  if (state.save.cash < chassis.unlockPrice) {
+    soundManager.playUiClick();
+    showToast(`唔夠現金！仲爭 $${(chassis.unlockPrice - state.save.cash).toLocaleString()}`);
+    return { ok: false, reason: 'cash' };
+  }
+
+  state.save.cash -= chassis.unlockPrice;
+  state.save.ownedChassis.push(chassis.id);
+  state.save.activeChassisId = chassis.id;
+  state.save.chassisMods[chassis.id] = defaultModLoadout();
+  state.save.reputation += 60;
+  soundManager.playModInstall();
+  showToast(`成功入手「${chassis.name}」！威望 +60`);
+  persist();
+  emit();
+  return { ok: true, bought: true };
 }
 
 export function showToast(text, durationMs = 2400) {
@@ -80,7 +189,9 @@ export function toggleMute() {
 
 export function setScreen(screen) {
   soundManager.stopDismantle();
-  state.aiPopoverOpen = false;
+  if (screen === 'garage') {
+    ensureStarterInitialized();
+  }
   state.screen = screen;
   if (screen === 'play' && !state.shift) {
     startNewShift({ silent: true });
@@ -147,25 +258,6 @@ export function getRemainingCountByView(shift = state.shift) {
   return counts;
 }
 
-export function toggleAiPopover(forceState) {
-  soundManager.unlock();
-  soundManager.playUiClick();
-  state.aiPopoverOpen = typeof forceState === 'boolean' ? forceState : !state.aiPopoverOpen;
-  emit();
-}
-
-export function setTestCustomerOverride(mode) {
-  soundManager.unlock();
-  soundManager.playUiClick();
-  state.testCustomerOverride = mode;
-  state.aiPopoverOpen = false;
-  if (state.screen === 'play') {
-    startNewShift({ forcedCustomerId: mode === 'auto' ? null : mode });
-  } else {
-    emit();
-  }
-}
-
 export function startFromTitle() {
   soundManager.unlock();
   soundManager.playUiClick();
@@ -186,19 +278,7 @@ export function selectStarterChassis(chassisId) {
   }
   state.save.activeChassisId = chassis.id;
   if (!state.save.chassisMods[chassis.id]) {
-    state.save.chassisMods[chassis.id] = {
-      paint: 'stock',
-      body: 'stock',
-      lights: 'stock',
-      wheels: 'stock',
-      stance: 'stock',
-      spoiler: 'none',
-      exhaust: 'stock',
-      decal: 'none',
-      plate: 'HK888',
-      special: 'none',
-      softTopOpen: false,
-    };
+    state.save.chassisMods[chassis.id] = defaultModLoadout();
   }
   persist();
   startNewShift({ silent: true });
@@ -212,8 +292,6 @@ export function resetAllProgress() {
   state.save = resetSave();
   state.save.settings.muted = keepMuted;
   state.shift = null;
-  state.testCustomerOverride = 'auto';
-  state.aiPopoverOpen = false;
   state.screen = 'title';
   persist();
   showToast('存檔已清空，可以由零再揀戰車！');
@@ -237,22 +315,11 @@ function computeRepPenalty(basePenalty) {
     : basePenalty;
 }
 
-export function startNewShift({ forcedCustomerId = null, silent = false } = {}) {
+export function startNewShift({ silent = false } = {}) {
   soundManager.stopDismantle();
-  const prestigeLevel = getPrestigeLevel(state.save.reputation);
-  const overrideId = forcedCustomerId || (state.testCustomerOverride !== 'auto' ? state.testCustomerOverride : null);
-
-  let car;
-  let customerId;
-  if (overrideId) {
-    customerId = overrideId;
-    car = CUSTOMER_CARS.find((c) => c.defaultCustomer === overrideId) || pickCustomerCar(prestigeLevel, state.save.activeChassisId);
-  } else {
-    car = pickCustomerCar(prestigeLevel, state.save.activeChassisId);
-    customerId = car.defaultCustomer;
-  }
-
-  const customer = getCustomerDef(customerId);
+  const prestigeLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
+  const car = pickCustomerCar(prestigeLevel, state.save.activeChassisId);
+  const customer = getCustomerDef(car.defaultCustomer);
   const parts = buildShiftParts(car);
   const repairs = buildShiftRepairs(car);
   const startsWatching = Boolean(customer.startsWatching);
@@ -264,8 +331,6 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
   const initialBubble = startsWatching
     ? pickRandom(customer.watchingBubbles)
     : pickRandom(customer.idleBubbles);
-
-  const showFirstCarGuide = state.save.stats.totalVictims === 0 && !state.save.onboardingDone;
 
   state.shift = {
     car,
@@ -279,7 +344,6 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     repairs,
     parts,
     removedPartIds: [],
-    showFirstCarGuide,
     ai: {
       state: initialAiState,
       stateTimer: initialTimer,
@@ -288,9 +352,10 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     },
     pendingRareQueue: [],
     rareDecisions: [],
-    modal: null,
+    // Start paused on the Job Order modal so player sees tasks & cost before timer ticks!
+    modal: { type: 'job_order' },
     finished: false,
-    holdingKind: null, // 'steal' | 'repair' | null
+    holdingKind: null,
     holdingSlotIndex: null,
     holdingLugnutIndex: null,
     holdingRepairIndex: null,
@@ -298,10 +363,17 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
   };
 
   state.screen = 'play';
-  state.aiPopoverOpen = false;
   if (!silent) {
     soundManager.playUiClick();
   }
+  emit();
+}
+
+export function beginShiftWork() {
+  if (!state.shift || !state.shift.modal || state.shift.modal.type !== 'job_order') return;
+  soundManager.unlock();
+  soundManager.playUiClick();
+  state.shift.modal = null;
   emit();
 }
 
@@ -311,7 +383,7 @@ export function isCustomerWatchingNow(shift = state.shift) {
 }
 
 export function isShiftPaused() {
-  return !state.shift || Boolean(state.shift.modal) || state.shift.finished || state.aiPopoverOpen;
+  return !state.shift || Boolean(state.shift.modal) || state.shift.finished;
 }
 
 export function tickCustomerAi(dtSec) {
@@ -488,7 +560,7 @@ export function resolveHandover({ timedOut = false } = {}) {
   if (!progress.allDone) {
     if (!timedOut) {
       soundManager.playUiClick();
-      showToast(`仲未整完車（${progress.done}/${progress.total}）！先長按綠色 🔧 位維修！`);
+      showToast(`仲未整完車（${progress.done}/${progress.total}）！用右下角綠色 🔧 掣維修！`);
       return { blocked: true };
     }
     soundManager.stopDismantle();
@@ -517,7 +589,6 @@ export function resolveHandover({ timedOut = false } = {}) {
   shift.holdingProgress = 0;
   shift.finished = true;
 
-  // 1. Fatal checks (Red-line parts, >=3 lugnuts, both headlights)
   const fatalRemoved = shift.parts.find((p) => {
     const d = getPartDef(p.partId);
     return d && d.hiddenCategory === 'fatal' && p.removed;
@@ -545,7 +616,6 @@ export function resolveHandover({ timedOut = false } = {}) {
     return { blocked: false };
   }
 
-  // 2. Handover inspection for obvious missing parts
   const spotBase = shift.customer.obviousSpotChance || 0;
   const spotChance =
     state.save.activeChassisId === 'sport_sedan' ? Math.max(0.15, spotBase - 0.35) : spotBase;
@@ -581,7 +651,6 @@ export function resolveHandover({ timedOut = false } = {}) {
     }
   }
 
-  // 3. Rare keep-or-sell choice
   const rareRemoved = shift.parts
     .filter((p) => {
       const d = getPartDef(p.partId);
@@ -649,7 +718,7 @@ function finalizeSafeReview() {
     uniqueRemoved.length * 10 + shift.car.level * 12 + (finalDelta > 0 ? 15 : 0),
   );
 
-  const prevLevel = getPrestigeLevel(state.save.reputation);
+  const prevLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   state.save.cash = Math.max(0, state.save.cash + finalDelta);
   state.save.reputation += repGain;
   state.save.onboardingDone = true;
@@ -660,7 +729,7 @@ function finalizeSafeReview() {
       state.save.stats.bestShiftEarnings = finalDelta;
     }
   }
-  const newLevel = getPrestigeLevel(state.save.reputation);
+  const newLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   persist();
 
   let reviewText = '';

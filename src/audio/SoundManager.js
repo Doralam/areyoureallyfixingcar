@@ -247,6 +247,15 @@ class SoundManager {
     this.playTone(523, 0.38, { type: 'sine', gain: 0.032, delay: 2.36 });
   }
 
+  playCountdownTick(secondsLeft = 10) {
+    if (this.muted) return;
+    const urgency = Math.min(1, Math.max(0, (10 - secondsLeft) / 9));
+    // Crisp clock tick
+    this.playTone(760 + urgency * 360, 0.045, { type: 'square', gain: 0.032 + urgency * 0.032, endFreq: 520 + urgency * 240 });
+    // Muffled heartbeat thump
+    this.playTone(88 + urgency * 28, 0.11, { type: 'sine', gain: 0.09 + urgency * 0.06, endFreq: 48, delay: 0.02 });
+  }
+
   // ---- UI & Garage SFX ----
 
   playUiClick() {

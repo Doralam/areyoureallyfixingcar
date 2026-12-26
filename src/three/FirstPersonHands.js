@@ -9,6 +9,7 @@ import { RoundedBoxGeometry } from 'three/addons/RoundedBoxGeometry.js';
  */
 export function buildFirstPersonHands() {
   const root = new THREE.Group();
+  root.scale.setScalar(0.82);
 
   const gloveMat = new THREE.MeshStandardMaterial({ color: 0xf4ece0, roughness: 0.78 });
   const sleeveMat = new THREE.MeshStandardMaterial({ color: 0xd96b27, roughness: 0.72 });
@@ -53,8 +54,8 @@ export function buildFirstPersonHands() {
   rightHand.add(wrench);
   root.add(rightHand);
 
-  const lPos = new THREE.Vector3(-0.34, -0.34, -0.58);
-  const rPos = new THREE.Vector3(0.34, -0.35, -0.58);
+  const lPos = new THREE.Vector3(-0.36, -0.46, -0.58);
+  const rPos = new THREE.Vector3(0.38, -0.48, -0.58);
   const lTarget = lPos.clone();
   const rTarget = rPos.clone();
 
@@ -66,27 +67,27 @@ export function buildFirstPersonHands() {
       cloth.visible = false;
       wrench.visible = true;
       const speed = pose === 'repairing' ? 8 : 10 + progress01 * 18;
-      lTarget.set(-0.24, -0.24, -0.54);
-      rTarget.set(0.14 + Math.sin(elapsedSec * speed) * 0.025, -0.18 + Math.cos(elapsedSec * speed) * 0.02, -0.54);
-      rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.3;
+      lTarget.set(-0.34, -0.42, -0.58);
+      rTarget.set(0.22 + Math.sin(elapsedSec * speed) * 0.022, -0.3 + Math.cos(elapsedSec * speed) * 0.018, -0.56);
+      rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.28;
       rightHand.rotation.x = 0.18;
       leftHand.rotation.set(0.15, -0.2, -0.2);
     } else if (pose === 'caught') {
       cloth.visible = true;
       wrench.visible = false;
-      lTarget.set(-0.28, -0.02 + Math.sin(elapsedSec * 24) * 0.02, -0.52);
-      rTarget.set(0.28, -0.02 + Math.cos(elapsedSec * 24) * 0.02, -0.52);
+      lTarget.set(-0.28, -0.06 + Math.sin(elapsedSec * 24) * 0.02, -0.54);
+      rTarget.set(0.28, -0.06 + Math.cos(elapsedSec * 24) * 0.02, -0.54);
       leftHand.rotation.set(-0.55, 0.2, 0.35);
       rightHand.rotation.set(-0.55, -0.2, -0.35);
     } else {
-      // Innocent cloth-wiping!
+      // Low unobtrusive idle cloth-wiping tucked at bottom corners
       cloth.visible = true;
       wrench.visible = false;
-      const wipeX = Math.cos(elapsedSec * 3.4) * 0.08;
-      const wipeY = Math.sin(elapsedSec * 3.4) * 0.04;
-      lTarget.set(-0.24 + wipeX, -0.29 + wipeY, -0.56);
-      rTarget.set(0.32, -0.36 + Math.sin(elapsedSec * 2.2) * 0.015, -0.6);
-      leftHand.rotation.set(0.28, -0.15, -0.12 + wipeX * 0.8);
+      const wipeX = Math.cos(elapsedSec * 3.0) * 0.05;
+      const wipeY = Math.sin(elapsedSec * 3.0) * 0.025;
+      lTarget.set(-0.34 + wipeX, -0.44 + wipeY, -0.58);
+      rTarget.set(0.38, -0.48 + Math.sin(elapsedSec * 2.0) * 0.012, -0.6);
+      leftHand.rotation.set(0.28, -0.15, -0.1 + wipeX * 0.6);
       rightHand.rotation.set(0.18, 0.2, 0.18);
     }
 

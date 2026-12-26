@@ -1,16 +1,24 @@
 import { CHASSIS_LIST } from '../data/chassis.js';
 import { hasExistingSave } from '../utils/storage.js';
-import { getState, startFromTitle, setScreen, resetAllProgress, toggleMute } from '../state.js';
+import {
+  getState,
+  getActiveChassisMods,
+  startFromTitle,
+  setScreen,
+  resetAllProgress,
+  toggleMute,
+} from '../state.js';
 
 export function mountTitleView(container, sceneManager) {
   const state = getState();
   const hasSave = hasExistingSave();
   const showcaseChassis = hasSave
-    ? CHASSIS_LIST.find((c) => c.id === state.save.activeChassisId) || CHASSIS_LIST[1]
-    : CHASSIS_LIST[1];
+    ? CHASSIS_LIST.find((c) => c.id === state.save.activeChassisId) || CHASSIS_LIST[0]
+    : CHASSIS_LIST[0];
+  const showcaseMods = getActiveChassisMods(showcaseChassis.id);
 
   sceneManager.setMode('title');
-  sceneManager.setShowcaseChassis(showcaseChassis);
+  sceneManager.setShowcaseChassis(showcaseChassis, showcaseMods);
 
   const root = document.createElement('div');
   root.className = 'screen-layer title-layer';
@@ -44,10 +52,12 @@ export function mountTitleView(container, sceneManager) {
       <button type="button" class="btn btn-primary title-cta" id="title-start-btn">
         ${hasSave ? '繼續開工' : '開始開工'}
       </button>
+      <button type="button" class="btn btn-jade title-garage-cta" id="title-garage-btn">
+        🔧 改裝我架車
+      </button>
       ${
         hasSave
           ? `<div class="title-mini-links">
-              <button type="button" class="mini-link-btn" id="title-pick-btn">轉戰車</button>
               <button type="button" class="mini-link-btn" id="title-reset-btn">重設存檔</button>
             </div>`
           : ''
@@ -60,9 +70,7 @@ export function mountTitleView(container, sceneManager) {
 
   root.querySelector('#title-mute-btn').addEventListener('click', () => toggleMute());
   root.querySelector('#title-start-btn').addEventListener('click', () => startFromTitle());
-
-  const pickBtn = root.querySelector('#title-pick-btn');
-  if (pickBtn) pickBtn.addEventListener('click', () => setScreen('select_chassis'));
+  root.querySelector('#title-garage-btn').addEventListener('click', () => setScreen('garage'));
 
   const resetBtn = root.querySelector('#title-reset-btn');
   if (resetBtn) {
