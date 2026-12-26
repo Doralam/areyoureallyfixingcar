@@ -1,0 +1,612 @@
+import { loadSave, saveData, resetSave } from './utils/storage.js';
+import { soundManager } from './audio/SoundManager.js';
+import { getChassis } from './data/chassis.js';
+import { getPartDef, GENERIC_REVIEWS } from './data/parts.js';
+import { getCustomerDef, randomBetween, pickRandom } from './data/customers.js';
+import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts } from './data/customerCars.js';
+
+export function getPrestigeLevel(reputation = 0) {
+  if (reputation >= 900) return 4;
+  if (reputation >= 450) return 3;
+  if (reputation >= 150) return 2;
+  return 1;
+}
+
+export function getPrestigeNextThreshold(level) {
+  if (level <= 1) return 150;
+  if (level === 2) return 450;
+  if (level === 3) return 900;
+  return null;
+}
+
+const listeners = new Set();
+
+const initialSave = loadSave();
+soundManager.setMuted(Boolean(initialSave.settings.muted));
+
+const state = {
+  save: initialSave,
+  screen: 'title', // 'title' | 'select_chassis' | 'play'
+  testCustomerOverride: 'auto', // 'auto' | 'uncle' | 'enthusiast' | 'rich_kid' | 'cctv'
+  aiPopoverOpen: false,
+  toast: null,
+  shift: null,
+};
+
+let toastTimer = null;
+
+function emit() {
+  for (const fn of listeners) {
+    fn(state);
+  }
+}
+
+export function getState() {
+  return state;
+}
+
+export function subscribe(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function persist() {
+  saveData(state.save);
+}
+
+export function showToast(text, durationMs = 2400) {
+  if (toastTimer !== null) {
+    window.clearTimeout(toastTimer);
+    toastTimer = null;
+  }
+  state.toast = text;
+  emit();
+  toastTimer = window.setTimeout(() => {
+    state.toast = null;
+    toastTimer = null;
+    emit();
+  }, durationMs);
+}
+
+export function toggleMute() {
+  soundManager.unlock();
+  const next = !state.save.settings.muted;
+  state.save.settings.muted = next;
+  soundManager.setMuted(next);
+  persist();
+  if (!next) soundManager.playUiClick();
+  emit();
+}
+
+export function setScreen(screen) {
+  soundManager.stopDismantle();
+  state.aiPopoverOpen = false;
+  state.screen = screen;
+  if (screen === 'play' && !state.shift) {
+    startNewShift({ silent: true });
+    return;
+  }
+  emit();
+}
+
+export function toggleAiPopover(forceState) {
+  soundManager.unlock();
+  soundManager.playUiClick();
+  state.aiPopoverOpen = typeof forceState === 'boolean' ? forceState : !state.aiPopoverOpen;
+  emit();
+}
+
+export function setTestCustomerOverride(mode) {
+  soundManager.unlock();
+  soundManager.playUiClick();
+  state.testCustomerOverride = mode;
+  state.aiPopoverOpen = false;
+  if (state.screen === 'play') {
+    startNewShift({ forcedCustomerId: mode === 'auto' ? null : mode });
+  } else {
+    emit();
+  }
+}
+
+export function startFromTitle() {
+  soundManager.unlock();
+  soundManager.playUiClick();
+  if (state.save.activeChassisId && state.save.ownedChassis.length > 0) {
+    startNewShift();
+  } else {
+    state.screen = 'select_chassis';
+    emit();
+  }
+}
+
+export function selectStarterChassis(chassisId) {
+  soundManager.unlock();
+  soundManager.playEngineStart();
+  const chassis = getChassis(chassisId);
+  if (!state.save.ownedChassis.includes(chassis.id)) {
+    state.save.ownedChassis.push(chassis.id);
+  }
+  state.save.activeChassisId = chassis.id;
+  if (!state.save.chassisMods[chassis.id]) {
+    state.save.chassisMods[chassis.id] = {
+      paint: 'rust_default',
+      body: 'stock',
+      lights: 'stock',
+      wheels: 'stock',
+      stance: 'stock',
+      spoiler: 'none',
+      exhaust: 'stock',
+      decal: 'none',
+      plate: 'HK888',
+      special: 'none',
+      softTopOpen: false,
+    };
+  }
+  persist();
+  startNewShift({ silent: true });
+}
+
+export function resetAllProgress() {
+  soundManager.unlock();
+  soundManager.playUiClick();
+  soundManager.stopDismantle();
+  const keepMuted = state.save.settings.muted;
+  state.save = resetSave();
+  state.save.settings.muted = keepMuted;
+  state.shift = null;
+  state.testCustomerOverride = 'auto';
+  state.aiPopoverOpen = false;
+  state.screen = 'title';
+  persist();
+  showToast('存檔已清空，可以由零再揀戰車！');
+}
+
+function recordCodex(partId, { removed = false, crash = false } = {}) {
+  const current = state.save.codex[partId] || { removedCount: 0, causedCrash: false };
+  state.save.codex[partId] = {
+    removedCount: current.removedCount + (removed ? 1 : 0),
+    causedCrash: current.causedCrash || crash,
+  };
+}
+
+function computeGraceBonus() {
+  return state.save.activeChassisId === 'convertible' ? 0.25 : 0;
+}
+
+function computeRepPenalty(basePenalty) {
+  return state.save.activeChassisId === 'sedan'
+    ? Math.round(basePenalty * 0.6)
+    : basePenalty;
+}
+
+export function startNewShift({ forcedCustomerId = null, silent = false } = {}) {
+  soundManager.stopDismantle();
+  const prestigeLevel = getPrestigeLevel(state.save.reputation);
+  const overrideId = forcedCustomerId || (state.testCustomerOverride !== 'auto' ? state.testCustomerOverride : null);
+
+  let car;
+  let customerId;
+  if (overrideId) {
+    customerId = overrideId;
+    const matchCar = CUSTOMER_CARS.find((c) => c.defaultCustomer === overrideId);
+    car = matchCar || pickCustomerCar(prestigeLevel, state.save.activeChassisId);
+  } else {
+    car = pickCustomerCar(prestigeLevel, state.save.activeChassisId);
+    customerId = car.defaultCustomer;
+  }
+
+  const customer = getCustomerDef(customerId);
+  const parts = buildShiftParts(car);
+  const startsWatching = Boolean(customer.startsWatching);
+
+  const initialAiState = startsWatching ? 'watching' : 'distracted';
+  const initialTimer = startsWatching
+    ? randomBetween(customer.watchingRange[0], customer.watchingRange[1])
+    : randomBetween(customer.distractedRange[0], customer.distractedRange[1]);
+  const initialBubble = startsWatching
+    ? pickRandom(customer.watchingBubbles)
+    : pickRandom(customer.idleBubbles);
+
+  state.shift = {
+    car,
+    customer,
+    timeLeft: customer.shiftSeconds,
+    maxTime: customer.shiftSeconds,
+    parts,
+    removedPartIds: [],
+    shiftCash: 0,
+    ai: {
+      state: initialAiState, // 'distracted' | 'warning' | 'watching' | 'away' | 'fakeout_warning' | 'fakeout_peek'
+      stateTimer: initialTimer,
+      bubbleText: initialBubble,
+      fakeoutUsed: false,
+      returnScheduledAfterFakeout: false,
+    },
+    pendingRareQueue: [],
+    rareDecisions: [],
+    resolvedBaseCash: 0,
+    resolvedBonusCash: 0,
+    modal: null,
+    finished: false,
+    holdingSlotIndex: null,
+    holdingProgress: 0,
+  };
+
+  state.screen = 'play';
+  state.aiPopoverOpen = false;
+  if (!silent) {
+    soundManager.playUiClick();
+  }
+  emit();
+}
+
+export function isCustomerWatchingNow(shift = state.shift) {
+  if (!shift) return false;
+  return shift.ai.state === 'watching' || shift.ai.state === 'fakeout_peek';
+}
+
+export function isShiftPaused() {
+  return !state.shift || Boolean(state.shift.modal) || state.shift.finished || state.aiPopoverOpen;
+}
+
+/**
+ * Advances customer AI state machine by dtSec.
+ * Returns { stateChanged: boolean, cue: string | null }
+ */
+export function tickCustomerAi(dtSec) {
+  const shift = state.shift;
+  if (!shift || shift.modal || shift.finished) return { stateChanged: false, cue: null };
+
+  const ai = shift.ai;
+  const c = shift.customer;
+  const grace = computeGraceBonus();
+  ai.stateTimer -= dtSec;
+  if (ai.stateTimer > 0) return { stateChanged: false, cue: null };
+
+  let cue = null;
+
+  if (c.id === 'cctv') {
+    if (ai.state === 'watching') {
+      ai.state = 'away';
+      ai.stateTimer = randomBetween(c.awayRange[0], c.awayRange[1]);
+      ai.bubbleText = pickRandom(c.awayExcuses);
+      ai.fakeoutUsed = false;
+      ai.returnScheduledAfterFakeout = false;
+    } else if (ai.state === 'away') {
+      if (!ai.fakeoutUsed && Math.random() < c.fakeoutChance) {
+        ai.fakeoutUsed = true;
+        ai.state = 'fakeout_warning';
+        ai.stateTimer = c.fakeoutWarningSec + grace;
+        ai.bubbleText = pickRandom(c.fakeoutWarningBubbles);
+        cue = 'fakeout';
+      } else {
+        ai.state = 'warning';
+        ai.stateTimer = c.warningSec + grace;
+        ai.bubbleText = pickRandom(c.warningBubbles);
+        cue = 'warning';
+      }
+    } else if (ai.state === 'fakeout_warning') {
+      ai.state = 'fakeout_peek';
+      ai.stateTimer = c.fakeoutPeekSec;
+      ai.bubbleText = pickRandom(c.fakeoutPeekBubbles);
+      cue = 'watching';
+    } else if (ai.state === 'fakeout_peek') {
+      ai.state = 'away';
+      ai.stateTimer = randomBetween(1.4, 2.6);
+      ai.bubbleText = '…算啦，我去買支嘢飲先。';
+      ai.returnScheduledAfterFakeout = true;
+    } else if (ai.state === 'warning') {
+      ai.state = 'watching';
+      ai.stateTimer = randomBetween(c.watchingRange[0], c.watchingRange[1]);
+      ai.bubbleText = pickRandom(c.watchingBubbles);
+      cue = 'watching';
+    }
+  } else {
+    if (ai.state === 'distracted') {
+      ai.state = 'warning';
+      ai.stateTimer = c.warningSec + grace;
+      ai.bubbleText = pickRandom(c.warningBubbles);
+      cue = 'warning';
+    } else if (ai.state === 'warning') {
+      ai.state = 'watching';
+      ai.stateTimer = randomBetween(c.watchingRange[0], c.watchingRange[1]);
+      ai.bubbleText = pickRandom(c.watchingBubbles);
+      cue = 'watching';
+    } else if (ai.state === 'watching') {
+      ai.state = 'distracted';
+      ai.stateTimer = randomBetween(c.distractedRange[0], c.distractedRange[1]);
+      ai.bubbleText = pickRandom(c.idleBubbles);
+    }
+  }
+
+  return { stateChanged: true, cue };
+}
+
+export function completePartRemoval(slotIndex) {
+  const shift = state.shift;
+  if (!shift || shift.modal || shift.finished) return null;
+  const slot = shift.parts[slotIndex];
+  if (!slot || slot.removed) return null;
+  const def = getPartDef(slot.partId);
+  if (!def) return null;
+
+  let triggeredCreak = false;
+
+  if (def.hiddenCategory === 'limit_lugnut') {
+    slot.lugnutsRemoved += 1;
+    shift.shiftCash += def.price;
+    shift.removedPartIds.push(slot.partId);
+    recordCodex(slot.partId, { removed: true });
+    if (slot.lugnutsRemoved >= def.maxCount) {
+      slot.removed = true;
+    }
+    if (slot.lugnutsRemoved === 2) {
+      triggeredCreak = true;
+      soundManager.playLimitCreak();
+    } else {
+      soundManager.playPartSuccess(false);
+    }
+    persist();
+    emit();
+    return { def, slot, triggeredCreak, earned: def.price };
+  }
+
+  slot.removed = true;
+  shift.shiftCash += def.price;
+  shift.removedPartIds.push(slot.partId);
+  recordCodex(slot.partId, { removed: true });
+
+  if (def.hiddenCategory === 'limit_headlight') {
+    const removedHeadlights = shift.parts.filter((p) => {
+      const pd = getPartDef(p.partId);
+      return pd && pd.hiddenCategory === 'limit_headlight' && p.removed;
+    }).length;
+    if (removedHeadlights === 1) {
+      triggeredCreak = true;
+      soundManager.playLimitCreak();
+    } else {
+      soundManager.playPartSuccess(false);
+    }
+  } else {
+    soundManager.playPartSuccess(def.isRare);
+  }
+
+  persist();
+  emit();
+  return { def, slot, triggeredCreak, earned: def.price };
+}
+
+export function triggerCaughtMidShift() {
+  const shift = state.shift;
+  if (!shift || shift.modal || shift.finished) return;
+  soundManager.stopDismantle();
+  soundManager.playCaughtBuzzer();
+
+  const forfeited = shift.shiftCash;
+  const repPenalty = computeRepPenalty(25);
+  state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+  state.save.stats.caughtCount += 1;
+  persist();
+
+  shift.holdingSlotIndex = null;
+  shift.holdingProgress = 0;
+  shift.finished = true;
+  shift.modal = {
+    type: 'caught',
+    variant: 'midshift',
+    title: '當場斷正！斷到正一正！',
+    quote: pickRandom(shift.customer.caughtLines),
+    forfeited,
+    repPenalty,
+  };
+  emit();
+}
+
+export function resolveHandover() {
+  const shift = state.shift;
+  if (!shift || shift.modal || shift.finished) return;
+  soundManager.stopDismantle();
+  shift.holdingSlotIndex = null;
+  shift.holdingProgress = 0;
+  shift.finished = true;
+
+  // 1. Check fatal conditions first (Red-line parts, >=3 lugnuts, both headlights)
+  const fatalRemoved = shift.parts.find((p) => {
+    const d = getPartDef(p.partId);
+    return d && d.hiddenCategory === 'fatal' && p.removed;
+  });
+  if (fatalRemoved) {
+    const d = getPartDef(fatalRemoved.partId);
+    triggerCrashGameOver(d, `你偷拆咗「${d.name}」`);
+    return;
+  }
+
+  const lugnutSlot = shift.parts.find((p) => p.partId === 'wheel_lugnut');
+  if (lugnutSlot && lugnutSlot.lugnutsRemoved >= 3) {
+    const d = getPartDef('wheel_lugnut');
+    triggerCrashGameOver(d, `前轆俾你拆走咗 ${lugnutSlot.lugnutsRemoved} 粒螺絲`);
+    return;
+  }
+
+  const headlightsRemoved = shift.parts.filter((p) => {
+    const d = getPartDef(p.partId);
+    return d && d.hiddenCategory === 'limit_headlight' && p.removed;
+  }).length;
+  if (headlightsRemoved >= 2) {
+    const d = getPartDef('headlight_left');
+    triggerCrashGameOver(d, '左右兩盞車頭大燈俾你拆晒');
+    return;
+  }
+
+  // 2. Check customer handover inspection for obvious missing parts
+  const spotBase = shift.customer.obviousSpotChance || 0;
+  const spotChance =
+    state.save.activeChassisId === 'sport_sedan' ? Math.max(0.15, spotBase - 0.35) : spotBase;
+
+  if (spotChance > 0) {
+    const obviousRemoved = shift.parts.filter((p) => {
+      const d = getPartDef(p.partId);
+      return d && d.isObvious && p.removed;
+    });
+    for (const slot of obviousRemoved) {
+      if (Math.random() < spotChance) {
+        const d = getPartDef(slot.partId);
+        soundManager.playCaughtBuzzer();
+        const forfeited = shift.shiftCash;
+        const repPenalty = computeRepPenalty(20);
+        state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+        state.save.stats.caughtCount += 1;
+        persist();
+        const template =
+          (shift.customer.handoverCaughtLines && pickRandom(shift.customer.handoverCaughtLines)) ||
+          '等陣！我個「{part}」去咗邊呀？';
+        shift.modal = {
+          type: 'caught',
+          variant: 'handover',
+          title: '交車俾客睇穿咗！',
+          quote: template.replace('{part}', d.name),
+          forfeited,
+          repPenalty,
+        };
+        emit();
+        return;
+      }
+    }
+  }
+
+  // 3. Check rare kept/sellable parts removed this shift
+  const rareRemoved = shift.parts
+    .filter((p) => {
+      const d = getPartDef(p.partId);
+      return d && d.isRare && p.removed;
+    })
+    .map((p) => getPartDef(p.partId));
+
+  if (rareRemoved.length > 0) {
+    shift.pendingRareQueue = rareRemoved;
+    shift.rareDecisions = [];
+    // Shift cash currently includes rare prices; let the player pick sell vs keep
+    shift.modal = {
+      type: 'rare_choice',
+      part: rareRemoved[0],
+    };
+    soundManager.playUiClick();
+    emit();
+    return;
+  }
+
+  finalizeSafeReview();
+}
+
+export function decideRarePart(choice) {
+  const shift = state.shift;
+  if (!shift || !shift.modal || shift.modal.type !== 'rare_choice') return;
+  soundManager.unlock();
+  const part = shift.modal.part;
+
+  if (choice === 'keep') {
+    soundManager.playModInstall();
+    // Deduct its scrap cash from shift earnings since we're keeping it
+    shift.shiftCash = Math.max(0, shift.shiftCash - part.price);
+    if (!state.save.inventoryRareParts.includes(part.id)) {
+      state.save.inventoryRareParts.push(part.id);
+    }
+    shift.rareDecisions.push({ part, choice: 'keep' });
+  } else {
+    soundManager.playPartSuccess(true);
+    shift.rareDecisions.push({ part, choice: 'sell' });
+  }
+
+  shift.pendingRareQueue.shift();
+  if (shift.pendingRareQueue.length > 0) {
+    shift.modal = {
+      type: 'rare_choice',
+      part: shift.pendingRareQueue[0],
+    };
+    emit();
+    return;
+  }
+
+  finalizeSafeReview();
+}
+
+function finalizeSafeReview() {
+  const shift = state.shift;
+  const baseEarnings = shift.shiftCash;
+  const isVan = state.save.activeChassisId === 'van';
+  const bonusEarnings = isVan && baseEarnings > 0 ? Math.round(baseEarnings * 0.1) : 0;
+  const totalEarnings = baseEarnings + bonusEarnings;
+
+  const uniqueRemoved = [...new Set(shift.removedPartIds)];
+  const repGain = Math.max(
+    8,
+    uniqueRemoved.length * 10 + shift.car.level * 12 + (baseEarnings >= 800 ? 15 : 0),
+  );
+
+  const prevLevel = getPrestigeLevel(state.save.reputation);
+  state.save.cash += totalEarnings;
+  state.save.reputation += repGain;
+  state.save.stats.totalVictims += 1;
+  state.save.stats.totalEarned += totalEarnings;
+  if (totalEarnings > state.save.stats.bestShiftEarnings) {
+    state.save.stats.bestShiftEarnings = totalEarnings;
+  }
+  const newLevel = getPrestigeLevel(state.save.reputation);
+  persist();
+
+  // Pick funniest relevant HK Google Review
+  let reviewText = '';
+  let stars = 4;
+  if (uniqueRemoved.length === 0) {
+    stars = 5;
+    reviewText = '嘩，師傅居然一粒螺絲都冇偷，簡直係車房界清泉！不過你開門做生意唔賺錢點交租呀？';
+  } else {
+    const withLines = uniqueRemoved
+      .map((id) => getPartDef(id))
+      .filter((d) => d && d.reviewLines && d.reviewLines.length > 0);
+    if (withLines.length > 0) {
+      const pickedPart = pickRandom(withLines);
+      reviewText = pickRandom(pickedPart.reviewLines);
+      stars = pickedPart.isRare ? 3 : 4;
+    } else {
+      const g = pickRandom(GENERIC_REVIEWS);
+      reviewText = g.text;
+      stars = g.stars;
+    }
+  }
+
+  soundManager.playPartSuccess(totalEarnings >= 1000);
+
+  shift.modal = {
+    type: 'review',
+    reviewerName: shift.customer.reviewerName,
+    stars,
+    reviewText,
+    removedCount: shift.removedPartIds.length,
+    baseEarnings,
+    bonusEarnings,
+    totalEarnings,
+    repGain,
+    leveledUp: newLevel > prevLevel,
+    newLevel,
+    rareDecisions: shift.rareDecisions,
+  };
+  emit();
+}
+
+function triggerCrashGameOver(partDef, reasonText) {
+  soundManager.playCrashGameOver();
+  recordCodex(partDef.id, { crash: true });
+  state.save.stats.totalCrashes += 1;
+  // Preserve garage chassis, mods, rare inventory, custom logo, codex, cash
+  persist();
+
+  state.shift.modal = {
+    type: 'gameover',
+    headline: partDef.crashHeadline || '【突發】黑心車房出大事，車主直衝花槽！',
+    body: partDef.crashBody || '警方已圍封現場，網民瘋傳呢單離譜維修事故。',
+    reasonText,
+    partName: partDef.name,
+  };
+  emit();
+}

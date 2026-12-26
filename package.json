@@ -1,0 +1,11 @@
+{
+  "name": "ethical-shady-garage",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "《有職業道德嘅黑心車房》— 零依賴手機版工業藍圖潛行拆車小遊戲",
+  "scripts": {
+    "dev": "node dev-server.mjs",
+    "check": "node --check dev-server.mjs && find src -name '*.js' -print0 | xargs -0 -n1 node --check"
+  }
+}
