@@ -1,7 +1,7 @@
-import { COMMON_SAFE_IDS, FATAL_PART_IDS } from './parts.js';
+import { CABIN_FATAL_IDS } from './parts.js';
 
 // Stage 1: 4 representative customer cars (1 per prestige level Lv.1-Lv.4).
-// Stage 2 will expand this exact schema to all 15 customer cars.
+// Consistent single source of truth for HUD label, 3D model paint, plate, and customer.
 export const CUSTOMER_CARS = [
   {
     id: 'jazz',
@@ -9,10 +9,17 @@ export const CUSTOMER_CARS = [
     level: 1,
     chassisRef: 'hatchback',
     defaultCustomer: 'uncle',
-    paint: '#38BDF8',
-    trimColor: '#0F172A',
+    paint: '#4E92B8',
+    accentColor: '#F97316',
+    plateText: 'MK 888',
     tagline: '旺角街車王・佛系阿叔買餸車',
-    specialtyParts: ['loud_exhaust', 'red_emblem', 'fake_carbon_mirror'],
+    loadout: {
+      frontBadge: 'red_emblem',
+      engineBay: 'ac_compressor',
+      exhaustPipe: 'loud_exhaust',
+      dashItem: 'stereo',
+      cabinFloor: 'fake_carbon_mirror',
+    },
     rarePart: null,
   },
   {
@@ -21,11 +28,18 @@ export const CUSTOMER_CARS = [
     level: 2,
     chassisRef: 'coupe',
     defaultCustomer: 'enthusiast',
-    paint: '#F8FAFC',
-    trimColor: '#1E293B',
+    paint: '#F6F1E6',
+    accentColor: '#1E1B18',
+    plateText: 'HK 86',
     isPanda: true,
     tagline: '經典熊貓黑白・小心拓海紙杯！',
-    specialtyParts: ['popup_motor', 'watanabe_cap'],
+    loadout: {
+      frontBadge: 'front_logo',
+      engineBay: 'popup_motor',
+      exhaustPipe: 'muffler',
+      dashItem: 'takumi_cup',
+      cabinFloor: 'watanabe_cap',
+    },
     rarePart: 'takumi_cup',
   },
   {
@@ -34,10 +48,17 @@ export const CUSTOMER_CARS = [
     level: 3,
     chassisRef: 'sport_sedan',
     defaultCustomer: 'rich_kid',
-    paint: '#94A3B8',
-    trimColor: '#1E293B',
+    paint: '#8B95A1',
+    accentColor: '#DC2626',
+    plateText: 'GT 35',
     tagline: '東瀛戰神・富二代成日擰轉頭',
-    specialtyParts: ['gtr_badge', 'brembo_cover'],
+    loadout: {
+      frontBadge: 'gtr_badge',
+      engineBay: 'ac_compressor',
+      exhaustPipe: 'titanium_quad_exhaust',
+      dashItem: 'stereo',
+      cabinFloor: 'brembo_cover',
+    },
     rarePart: 'titanium_quad_exhaust',
   },
   {
@@ -46,39 +67,37 @@ export const CUSTOMER_CARS = [
     level: 4,
     chassisRef: 'coupe',
     defaultCustomer: 'cctv',
-    paint: '#EF4444',
-    trimColor: '#111827',
+    paint: '#D62828',
+    accentColor: '#FACC15',
+    plateText: 'FA 24K',
     isExotic: true,
     tagline: '頂級超跑・小心人肉 CCTV 假動作',
-    specialtyParts: ['carbon_hood_vent', 'v8_sound_booster'],
+    loadout: {
+      frontBadge: 'gold_horse_badge',
+      engineBay: 'carbon_hood_vent',
+      exhaustPipe: 'v8_sound_booster',
+      dashItem: 'stereo',
+      cabinFloor: 'floor_mats',
+    },
     rarePart: 'gold_horse_badge',
   },
 ];
 
-function shuffle(list) {
-  const copy = [...list];
-  for (let i = copy.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [copy[i], copy[j]] = [copy[j], copy[i]];
-  }
-  return copy;
+function pickOne(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
 }
 
 /**
  * Selects a customer car appropriate for current prestige level.
- * Coupe starter chassis slightly boosts odds of higher-tier cars appearing.
  */
 export function pickCustomerCar(prestigeLevel, activeChassisId) {
   const eligible = CUSTOMER_CARS.filter((c) => c.level <= prestigeLevel);
-  if (eligible.length === 0) return CUSTOMER_CARS[0];
-  if (eligible.length === 1) return eligible[0];
+  if (eligible.length <= 1) return eligible[0] || CUSTOMER_CARS[0];
 
   const boostHighTier = activeChassisId === 'coupe';
   const weights = eligible.map((car) => {
     let w = car.level === prestigeLevel ? 1.8 : 1.0;
-    if (boostHighTier && car.level >= 2) {
-      w += 0.55;
-    }
+    if (boostHighTier && car.level >= 2) w += 0.55;
     return w;
   });
 
@@ -92,53 +111,34 @@ export function pickCustomerCar(prestigeLevel, activeChassisId) {
 }
 
 /**
- * Builds exactly 8 non-overlapping dismantle nodes arranged in 2 crisp rows (4 top, 4 bottom):
- * - 2 specialty parts (always includes car's rare part if it has one)
- * - 2 common safe parts (avoiding duplicate obvious logo if specialty already has one)
- * - wheel_lugnut (5-bolt cluster)
- * - headlight_left & headlight_right
- * - 1 fatal red-line part (or 2 if car has rare part? Keep exact 8: brake_pads or random fatal!)
+ * Builds 10 non-overlapping 3D dismantle part slots across 3 camera views:
+ * - front (4): headlight_left, headlight_right, frontBadge, engineBay
+ * - wheel (3 = 7 hit targets): wheel_lugnut (5 individual bolts), brake_pads, exhaustPipe
+ * - cabin (3): dashItem, cabinFloor, random cabin fatal red-line
  */
 export function buildShiftParts(customerCar) {
-  const chosen = [];
+  const { loadout } = customerCar;
+  const cabinFatal = pickOne(CABIN_FATAL_IDS);
 
-  // 1. Rare part if present
-  if (customerCar.rarePart) {
-    chosen.push(customerCar.rarePart);
-  }
+  const ids = [
+    loadout.frontBadge,
+    loadout.engineBay,
+    'headlight_left',
+    'headlight_right',
+    'wheel_lugnut',
+    'brake_pads',
+    loadout.exhaustPipe,
+    loadout.dashItem,
+    loadout.cabinFloor,
+    cabinFatal,
+  ];
 
-  // Fill specialty up to 2 total specialty slots
-  for (const partId of shuffle(customerCar.specialtyParts)) {
-    if (chosen.length >= 2) break;
-    if (!chosen.includes(partId)) chosen.push(partId);
-  }
-
-  // 2. Limit-testing cluster: 1 wheel_lugnut + left/right headlights
-  chosen.push('headlight_left', 'headlight_right', 'wheel_lugnut');
-
-  // 3. Fatal red-line trap (1 guaranteed high-value temptation)
-  const fatalPick = shuffle(FATAL_PART_IDS)[0];
-  chosen.push(fatalPick);
-
-  // 4. Fill remaining slots (to reach 8) with common safe parts (avoid double front badge)
-  const hasLogoBadge = chosen.some((id) =>
-    ['red_emblem', 'gtr_badge', 'gold_horse_badge', 'front_logo'].includes(id),
-  );
-  const safePool = shuffle(
-    COMMON_SAFE_IDS.filter((id) => !(hasLogoBadge && id === 'front_logo')),
-  );
-  for (const safeId of safePool) {
-    if (chosen.length >= 8) break;
-    if (!chosen.includes(safeId)) chosen.push(safeId);
-  }
-
-  // Arrange deterministically: top 4, bottom 4 shuffled slightly for replayability
-  const orderedIds = shuffle(chosen).slice(0, 8);
-  return orderedIds.map((partId, slotIndex) => ({
+  return ids.map((partId, slotIndex) => ({
     slotIndex,
     partId,
     removed: false,
     lugnutsRemoved: 0,
+    removedLugnutIndices: [],
   }));
 }
 

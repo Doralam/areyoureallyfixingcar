@@ -14,6 +14,7 @@ export function createDefaultSave() {
     },
     cash: 0,
     reputation: 0,
+    onboardingDone: false,
     tools: {
       drillLevel: 0,
       lemonTeaCount: 0,
@@ -43,6 +44,7 @@ function mergeWithDefaults(raw) {
     ...raw,
     ownedChassis: Array.isArray(raw.ownedChassis) ? raw.ownedChassis : [],
     chassisMods: raw.chassisMods && typeof raw.chassisMods === 'object' ? raw.chassisMods : {},
+    onboardingDone: Boolean(raw.onboardingDone),
     customLogo: {
       ...defaults.customLogo,
       ...(raw.customLogo && typeof raw.customLogo === 'object' ? raw.customLogo : {}),

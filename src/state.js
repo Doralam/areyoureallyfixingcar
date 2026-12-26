@@ -89,6 +89,30 @@ export function setScreen(screen) {
   emit();
 }
 
+export function setCameraView(view) {
+  if (!state.shift || state.shift.modal) return;
+  if (!['front', 'wheel', 'cabin', 'customer'].includes(view)) return;
+  if (state.shift.cameraView === view) return;
+  soundManager.unlock();
+  soundManager.playUiClick();
+  state.shift.cameraView = view;
+  emit();
+}
+
+export function getRemainingCountByView(shift) {
+  const counts = { front: 0, wheel: 0, cabin: 0 };
+  if (!shift) return counts;
+  for (const slot of shift.parts) {
+    if (slot.removed) continue;
+    const def = getPartDef(slot.partId);
+    if (!def) continue;
+    if (def.viewZone === 'front') counts.front += 1;
+    else if (def.viewZone === 'wheel') counts.wheel += 1;
+    else if (def.viewZone === 'cabin') counts.cabin += 1;
+  }
+  return counts;
+}
+
 export function toggleAiPopover(forceState) {
   soundManager.unlock();
   soundManager.playUiClick();
@@ -188,8 +212,7 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
   let customerId;
   if (overrideId) {
     customerId = overrideId;
-    const matchCar = CUSTOMER_CARS.find((c) => c.defaultCustomer === overrideId);
-    car = matchCar || pickCustomerCar(prestigeLevel, state.save.activeChassisId);
+    car = CUSTOMER_CARS.find((c) => c.defaultCustomer === overrideId) || pickCustomerCar(prestigeLevel, state.save.activeChassisId);
   } else {
     car = pickCustomerCar(prestigeLevel, state.save.activeChassisId);
     customerId = car.defaultCustomer;
@@ -207,28 +230,30 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     ? pickRandom(customer.watchingBubbles)
     : pickRandom(customer.idleBubbles);
 
+  const needsOnboarding = state.save.stats.totalVictims === 0 && !state.save.onboardingDone;
+
   state.shift = {
     car,
     customer,
+    cameraView: 'front',
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,
     parts,
     removedPartIds: [],
     shiftCash: 0,
+    onboardingStep: needsOnboarding ? 'dismantle' : 'done',
     ai: {
-      state: initialAiState, // 'distracted' | 'warning' | 'watching' | 'away' | 'fakeout_warning' | 'fakeout_peek'
+      state: initialAiState,
       stateTimer: initialTimer,
       bubbleText: initialBubble,
       fakeoutUsed: false,
-      returnScheduledAfterFakeout: false,
     },
     pendingRareQueue: [],
     rareDecisions: [],
-    resolvedBaseCash: 0,
-    resolvedBonusCash: 0,
     modal: null,
     finished: false,
     holdingSlotIndex: null,
+    holdingLugnutIndex: null,
     holdingProgress: 0,
   };
 
@@ -249,10 +274,6 @@ export function isShiftPaused() {
   return !state.shift || Boolean(state.shift.modal) || state.shift.finished || state.aiPopoverOpen;
 }
 
-/**
- * Advances customer AI state machine by dtSec.
- * Returns { stateChanged: boolean, cue: string | null }
- */
 export function tickCustomerAi(dtSec) {
   const shift = state.shift;
   if (!shift || shift.modal || shift.finished) return { stateChanged: false, cue: null };
@@ -271,7 +292,6 @@ export function tickCustomerAi(dtSec) {
       ai.stateTimer = randomBetween(c.awayRange[0], c.awayRange[1]);
       ai.bubbleText = pickRandom(c.awayExcuses);
       ai.fakeoutUsed = false;
-      ai.returnScheduledAfterFakeout = false;
     } else if (ai.state === 'away') {
       if (!ai.fakeoutUsed && Math.random() < c.fakeoutChance) {
         ai.fakeoutUsed = true;
@@ -292,9 +312,8 @@ export function tickCustomerAi(dtSec) {
       cue = 'watching';
     } else if (ai.state === 'fakeout_peek') {
       ai.state = 'away';
-      ai.stateTimer = randomBetween(1.4, 2.6);
-      ai.bubbleText = '…算啦，我去買支嘢飲先。';
-      ai.returnScheduledAfterFakeout = true;
+      ai.stateTimer = randomBetween(1.4, 2.5);
+      ai.bubbleText = '…算啦，我去買支凍飲先。';
     } else if (ai.state === 'warning') {
       ai.state = 'watching';
       ai.stateTimer = randomBetween(c.watchingRange[0], c.watchingRange[1]);
@@ -313,6 +332,12 @@ export function tickCustomerAi(dtSec) {
       ai.bubbleText = pickRandom(c.watchingBubbles);
       cue = 'watching';
     } else if (ai.state === 'watching') {
+      // Survived a full watch glance -> finish natural onboarding!
+      if (shift.onboardingStep === 'dodge') {
+        shift.onboardingStep = 'done';
+        state.save.onboardingDone = true;
+        persist();
+      }
       ai.state = 'distracted';
       ai.stateTimer = randomBetween(c.distractedRange[0], c.distractedRange[1]);
       ai.bubbleText = pickRandom(c.idleBubbles);
@@ -322,7 +347,7 @@ export function tickCustomerAi(dtSec) {
   return { stateChanged: true, cue };
 }
 
-export function completePartRemoval(slotIndex) {
+export function completePartRemoval(slotIndex, lugnutIndex = null) {
   const shift = state.shift;
   if (!shift || shift.modal || shift.finished) return null;
   const slot = shift.parts[slotIndex];
@@ -332,8 +357,15 @@ export function completePartRemoval(slotIndex) {
 
   let triggeredCreak = false;
 
+  if (shift.onboardingStep === 'dismantle') {
+    shift.onboardingStep = 'dodge';
+  }
+
   if (def.hiddenCategory === 'limit_lugnut') {
-    slot.lugnutsRemoved += 1;
+    const idx = typeof lugnutIndex === 'number' ? lugnutIndex : slot.lugnutsRemoved;
+    if (slot.removedLugnutIndices.includes(idx)) return null;
+    slot.removedLugnutIndices.push(idx);
+    slot.lugnutsRemoved = slot.removedLugnutIndices.length;
     shift.shiftCash += def.price;
     shift.removedPartIds.push(slot.partId);
     recordCodex(slot.partId, { removed: true });
@@ -348,7 +380,7 @@ export function completePartRemoval(slotIndex) {
     }
     persist();
     emit();
-    return { def, slot, triggeredCreak, earned: def.price };
+    return { def, slot, lugnutIndex: idx, triggeredCreak, earned: def.price };
   }
 
   slot.removed = true;
@@ -373,7 +405,7 @@ export function completePartRemoval(slotIndex) {
 
   persist();
   emit();
-  return { def, slot, triggeredCreak, earned: def.price };
+  return { def, slot, lugnutIndex: null, triggeredCreak, earned: def.price };
 }
 
 export function triggerCaughtMidShift() {
@@ -389,6 +421,7 @@ export function triggerCaughtMidShift() {
   persist();
 
   shift.holdingSlotIndex = null;
+  shift.holdingLugnutIndex = null;
   shift.holdingProgress = 0;
   shift.finished = true;
   shift.modal = {
@@ -407,10 +440,11 @@ export function resolveHandover() {
   if (!shift || shift.modal || shift.finished) return;
   soundManager.stopDismantle();
   shift.holdingSlotIndex = null;
+  shift.holdingLugnutIndex = null;
   shift.holdingProgress = 0;
   shift.finished = true;
 
-  // 1. Check fatal conditions first (Red-line parts, >=3 lugnuts, both headlights)
+  // 1. Fatal checks (Red-line parts, >=3 lugnuts, both headlights)
   const fatalRemoved = shift.parts.find((p) => {
     const d = getPartDef(p.partId);
     return d && d.hiddenCategory === 'fatal' && p.removed;
@@ -438,7 +472,7 @@ export function resolveHandover() {
     return;
   }
 
-  // 2. Check customer handover inspection for obvious missing parts
+  // 2. Handover inspection for obvious missing parts
   const spotBase = shift.customer.obviousSpotChance || 0;
   const spotChance =
     state.save.activeChassisId === 'sport_sedan' ? Math.max(0.15, spotBase - 0.35) : spotBase;
@@ -474,7 +508,7 @@ export function resolveHandover() {
     }
   }
 
-  // 3. Check rare kept/sellable parts removed this shift
+  // 3. Rare keep-or-sell choice
   const rareRemoved = shift.parts
     .filter((p) => {
       const d = getPartDef(p.partId);
@@ -485,7 +519,6 @@ export function resolveHandover() {
   if (rareRemoved.length > 0) {
     shift.pendingRareQueue = rareRemoved;
     shift.rareDecisions = [];
-    // Shift cash currently includes rare prices; let the player pick sell vs keep
     shift.modal = {
       type: 'rare_choice',
       part: rareRemoved[0],
@@ -506,7 +539,6 @@ export function decideRarePart(choice) {
 
   if (choice === 'keep') {
     soundManager.playModInstall();
-    // Deduct its scrap cash from shift earnings since we're keeping it
     shift.shiftCash = Math.max(0, shift.shiftCash - part.price);
     if (!state.save.inventoryRareParts.includes(part.id)) {
       state.save.inventoryRareParts.push(part.id);
@@ -546,6 +578,7 @@ function finalizeSafeReview() {
   const prevLevel = getPrestigeLevel(state.save.reputation);
   state.save.cash += totalEarnings;
   state.save.reputation += repGain;
+  state.save.onboardingDone = true;
   state.save.stats.totalVictims += 1;
   state.save.stats.totalEarned += totalEarnings;
   if (totalEarnings > state.save.stats.bestShiftEarnings) {
@@ -554,7 +587,6 @@ function finalizeSafeReview() {
   const newLevel = getPrestigeLevel(state.save.reputation);
   persist();
 
-  // Pick funniest relevant HK Google Review
   let reviewText = '';
   let stars = 4;
   if (uniqueRemoved.length === 0) {
@@ -598,7 +630,6 @@ function triggerCrashGameOver(partDef, reasonText) {
   soundManager.playCrashGameOver();
   recordCodex(partDef.id, { crash: true });
   state.save.stats.totalCrashes += 1;
-  // Preserve garage chassis, mods, rare inventory, custom logo, codex, cash
   persist();
 
   state.shift.modal = {
