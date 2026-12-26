@@ -210,18 +210,16 @@ export function setCameraView(view) {
   emit();
 }
 
-export function getShiftEconomics(shift = state.shift) {
+export function getShiftPay(shift = state.shift) {
   if (!shift) {
-    return { honestFee: 0, operatingCost: 0, stolenCash: 0, netProfit: 0 };
+    return { baseWage: 0, stolenCash: 0, totalPreview: 0 };
   }
-  const honestFee = shift.honestFee || 0;
-  const operatingCost = shift.operatingCost || 0;
+  const baseWage = shift.baseWage || 0;
   const stolenCash = shift.stolenCash || 0;
   return {
-    honestFee,
-    operatingCost,
+    baseWage,
     stolenCash,
-    netProfit: honestFee - operatingCost + stolenCash,
+    totalPreview: baseWage + stolenCash,
   };
 }
 
@@ -338,8 +336,7 @@ export function startNewShift({ silent = false } = {}) {
     cameraView: 'front',
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,
-    honestFee: car.honestFee,
-    operatingCost: car.operatingCost,
+    baseWage: car.baseWage,
     stolenCash: 0,
     repairs,
     parts,
@@ -352,7 +349,6 @@ export function startNewShift({ silent = false } = {}) {
     },
     pendingRareQueue: [],
     rareDecisions: [],
-    // Start paused on the Job Order modal so player sees tasks & cost before timer ticks!
     modal: { type: 'job_order' },
     finished: false,
     holdingKind: null,
@@ -460,6 +456,7 @@ export function completeRepairTask(repairIndex) {
   if (!rep || rep.fixed) return null;
   const def = getRepairTaskDef(rep.taskId);
   rep.fixed = true;
+  rep.elapsedMs = def ? def.holdMs : 0;
   soundManager.playModInstall();
   persist();
   emit();
@@ -550,6 +547,17 @@ export function triggerCaughtMidShift() {
     repPenalty,
   };
   emit();
+}
+
+function getCrashKindForPart(partDef) {
+  if (!partDef) return 'brakes';
+  if (partDef.id === 'wheel_lugnut') return 'wheel';
+  if (partDef.hiddenCategory === 'limit_headlight') return 'lights';
+  if (partDef.id === 'brake_pads') return 'brakes';
+  if (partDef.id === 'airbag') return 'airbag';
+  if (partDef.id === 'steering_shaft') return 'steering';
+  if (partDef.id === 'seatbelt_buckle') return 'seatbelt';
+  return 'brakes';
 }
 
 export function resolveHandover({ timedOut = false } = {}) {
@@ -707,38 +715,34 @@ export function decideRarePart(choice) {
 
 function finalizeSafeReview() {
   const shift = state.shift;
-  const { honestFee, operatingCost, stolenCash, netProfit } = getShiftEconomics(shift);
+  const { baseWage, stolenCash } = getShiftPay(shift);
   const isVan = state.save.activeChassisId === 'van';
-  const bonusEarnings = isVan && netProfit > 0 ? Math.round(netProfit * 0.1) : 0;
-  const finalDelta = netProfit + bonusEarnings;
+  const bonusEarnings = isVan && stolenCash > 0 ? Math.round(stolenCash * 0.1) : 0;
+  const finalDelta = baseWage + stolenCash + bonusEarnings;
 
   const uniqueRemoved = [...new Set(shift.removedPartIds)];
   const repGain = Math.max(
     10,
-    uniqueRemoved.length * 10 + shift.car.level * 12 + (finalDelta > 0 ? 15 : 0),
+    uniqueRemoved.length * 10 + shift.car.level * 12 + (stolenCash > 0 ? 15 : 0),
   );
 
   const prevLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
-  state.save.cash = Math.max(0, state.save.cash + finalDelta);
+  state.save.cash += finalDelta;
   state.save.reputation += repGain;
   state.save.onboardingDone = true;
   state.save.stats.totalVictims += 1;
-  if (finalDelta > 0) {
-    state.save.stats.totalEarned += finalDelta;
-    if (finalDelta > state.save.stats.bestShiftEarnings) {
-      state.save.stats.bestShiftEarnings = finalDelta;
-    }
+  state.save.stats.totalEarned += finalDelta;
+  if (finalDelta > state.save.stats.bestShiftEarnings) {
+    state.save.stats.bestShiftEarnings = finalDelta;
   }
   const newLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   persist();
 
   let reviewText = '';
   let stars = 4;
-  if (finalDelta < 0) {
+  if (stolenCash === 0) {
     stars = 5;
-    reviewText = uniqueRemoved.length === 0
-      ? '師傅咁老實一粒螺絲都唔偷，架車又整得妥貼，不過我見到你計錯數蝕住做喎！'
-      : '架車整得好掂！係唔知點解師傅望住條數面都青晒，似乎仲蝕緊租金。';
+    reviewText = `師傅好老實一粒螺絲都唔偷，不過靠嗰 $${baseWage} 基本人工，儲到下世紀先夠錢改車呀！`;
   } else {
     const withLines = uniqueRemoved
       .map((id) => getPartDef(id))
@@ -754,7 +758,7 @@ function finalizeSafeReview() {
     }
   }
 
-  soundManager.playPartSuccess(finalDelta >= 600);
+  soundManager.playPartSuccess(finalDelta >= 500);
 
   shift.modal = {
     type: 'review',
@@ -762,13 +766,10 @@ function finalizeSafeReview() {
     stars,
     reviewText,
     removedCount: shift.removedPartIds.length,
-    honestFee,
-    operatingCost,
+    baseWage,
     stolenCash,
-    netProfit,
     bonusEarnings,
     finalDelta,
-    isLoss: finalDelta < 0,
     repGain,
     leveledUp: newLevel > prevLevel,
     newLevel,
@@ -785,6 +786,7 @@ function triggerCrashGameOver(partDef, reasonText) {
 
   state.shift.modal = {
     type: 'gameover',
+    crashKind: getCrashKindForPart(partDef),
     headline: partDef.crashHeadline || '【突發】黑心車房出大事，車主直衝花槽！',
     body: partDef.crashBody || '警方已圍封現場，網民瘋傳呢單離譜維修事故。',
     reasonText,

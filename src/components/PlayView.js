@@ -3,7 +3,7 @@ import { getPartDef, getRepairTaskDef } from '../data/parts.js';
 import {
   getState,
   getPrestigeLevel,
-  getShiftEconomics,
+  getShiftPay,
   getRepairProgress,
   beginShiftWork,
   toggleMute,
@@ -23,10 +23,133 @@ import {
 } from '../state.js';
 
 const RING_CIRC = 2 * Math.PI * 16;
+const PIN_RING_CIRC = 2 * Math.PI * 12;
 const VIEW_LABELS = { front: '車頭', wheel: '車轆', cabin: '車廂' };
 
-function formatSignedMoney(val) {
-  return val >= 0 ? `+$${val.toLocaleString()}` : `-$${Math.abs(val).toLocaleString()}`;
+function buildMagicNewspaperPhotoHtml(crashKind) {
+  let sceneSvg = '';
+  if (crashKind === 'wheel') {
+    sceneSvg = `
+      <svg class="magic-svg magic-wheel" viewBox="0 0 280 128" aria-hidden="true">
+        <rect width="280" height="128" fill="#DED5C1" />
+        <rect y="88" width="280" height="40" fill="#78716C" />
+        <line class="mp-road-dash" x1="0" y1="108" x2="280" y2="108" stroke="#F4EFE1" stroke-width="4" stroke-dasharray="22 18" />
+        <g transform="translate(232,76)">
+          <g class="mp-cone">
+            <polygon points="8,0 16,24 0,24" fill="#44403C" />
+            <rect x="2" y="13" width="12" height="4" fill="#F4EFE1" />
+          </g>
+        </g>
+        <g transform="translate(52,48)">
+          <g class="mp-car-tilt">
+            <path d="M12,32 L26,12 L80,10 L102,26 L124,28 L128,44 L6,44 Z" fill="#292524" />
+            <rect x="34" y="15" width="38" height="13" rx="2" fill="#A8A29E" />
+            <circle cx="28" cy="44" r="12" fill="#1C1917" stroke="#E7E5E4" stroke-width="3" />
+            <circle cx="102" cy="44" r="4" fill="#57534E" />
+          </g>
+        </g>
+        <g class="mp-sparks">
+          <circle cx="152" cy="96" r="3" fill="#F5F5F4" />
+          <line x1="148" y1="95" x2="132" y2="85" stroke="#1C1917" stroke-width="2" />
+          <line x1="150" y1="97" x2="128" y2="92" stroke="#57534E" stroke-width="2" />
+        </g>
+        <g transform="translate(154,82)">
+          <g class="mp-loose-wheel">
+            <circle cx="0" cy="0" r="13" fill="#1C1917" stroke="#D6D3D1" stroke-width="3" />
+            <line x1="-6" y1="0" x2="6" y2="0" stroke="#A8A29E" stroke-width="2" />
+            <line x1="0" y1="-6" x2="0" y2="6" stroke="#A8A29E" stroke-width="2" />
+          </g>
+        </g>
+      </svg>`;
+  } else if (crashKind === 'lights') {
+    sceneSvg = `
+      <svg class="magic-svg magic-lights" viewBox="0 0 280 128" aria-hidden="true">
+        <rect width="280" height="128" fill="#292524" />
+        <circle cx="44" cy="28" r="14" fill="#E7E1D1" />
+        <circle cx="50" cy="24" r="12" fill="#292524" />
+        <circle cx="96" cy="22" r="2" fill="#E7E1D1" />
+        <circle cx="182" cy="30" r="1.8" fill="#E7E1D1" />
+        <circle cx="242" cy="20" r="2" fill="#E7E1D1" />
+        <rect y="88" width="280" height="40" fill="#1C1917" />
+        <g transform="translate(212,32)">
+          <g class="mp-sign">
+            <rect x="11" y="28" width="5" height="46" fill="#A8A29E" />
+            <polygon points="13.5,2 28,28 -1,28" fill="#E7E1D1" stroke="#1C1917" stroke-width="2.5" />
+            <text x="13.5" y="24" text-anchor="middle" font-size="16" font-weight="900" fill="#1C1917">!</text>
+          </g>
+        </g>
+        <g transform="translate(12,52)">
+          <g class="mp-car-blind">
+            <path d="M12,28 L26,10 L76,8 L96,24 L118,26 L122,40 L6,40 Z" fill="#A8A29E" />
+            <rect x="34" y="13" width="36" height="11" rx="2" fill="#1C1917" />
+            <circle cx="28" cy="40" r="10" fill="#0C0A09" stroke="#D6D3D1" stroke-width="2.5" />
+            <circle cx="96" cy="40" r="10" fill="#0C0A09" stroke="#D6D3D1" stroke-width="2.5" />
+            <text x="122" y="28" font-size="14" font-weight="900" fill="#E7E1D1">✕</text>
+          </g>
+        </g>
+        <g transform="translate(210,36)">
+          <g class="mp-stars">
+            <text x="-8" y="0" font-size="15" fill="#F4EFE1">★</text>
+            <text x="14" y="8" font-size="12" fill="#D6D3D1">✦</text>
+            <text x="2" y="-10" font-size="11" fill="#F4EFE1">★</text>
+          </g>
+        </g>
+      </svg>`;
+  } else {
+    sceneSvg = `
+      <svg class="magic-svg magic-crash" viewBox="0 0 280 128" aria-hidden="true">
+        <rect width="280" height="128" fill="#DED5C1" />
+        <polygon points="0,44 220,104 280,104 280,128 0,128" fill="#78716C" />
+        <g class="mp-siren-bg">
+          <rect width="280" height="128" fill="#1C1917" opacity="0.16" />
+        </g>
+        <g transform="translate(202,68)">
+          <rect x="6" y="22" width="66" height="22" rx="3" fill="#57534E" stroke="#1C1917" stroke-width="2" />
+          <text x="39" y="37" text-anchor="middle" font-size="11" font-weight="900" fill="#F4EFE1">花槽</text>
+          <ellipse cx="22" cy="18" rx="14" ry="12" fill="#44403C" />
+          <ellipse cx="42" cy="14" rx="16" ry="14" fill="#292524" />
+          <ellipse cx="58" cy="19" rx="12" ry="11" fill="#57534E" />
+        </g>
+        <g class="mp-smoke">
+          <circle cx="96" cy="84" r="9" fill="#F4EFE1" opacity="0.72" />
+          <circle cx="78" cy="76" r="12" fill="#E7E1D1" opacity="0.62" />
+          <circle cx="62" cy="68" r="8" fill="#F4EFE1" opacity="0.52" />
+        </g>
+        <g transform="translate(12,20)">
+          <g class="mp-car-skid">
+            <g transform="rotate(14 60 36)">
+              <path d="M10,30 L24,12 L74,10 L96,24 L118,26 L122,42 L4,42 Z" fill="#292524" />
+              <rect x="30" y="15" width="38" height="12" rx="2" fill="#A8A29E" />
+              <circle cx="26" cy="42" r="11" fill="#1C1917" stroke="#E7E1D1" stroke-width="2.5" />
+              <circle cx="96" cy="42" r="11" fill="#1C1917" stroke="#E7E1D1" stroke-width="2.5" />
+            </g>
+          </g>
+        </g>
+        <g class="mp-leaves">
+          <ellipse cx="216" cy="60" rx="5" ry="3" fill="#292524" />
+          <ellipse cx="236" cy="50" rx="4" ry="2.5" fill="#44403C" />
+          <ellipse cx="250" cy="62" rx="5" ry="3" fill="#1C1917" />
+        </g>
+        <g transform="translate(204,56)">
+          <g class="mp-boom">
+            <polygon points="0,-20 8,-6 22,-10 12,2 22,14 6,10 0,24 -6,10 -22,14 -12,2 -22,-10 -8,-6" fill="#F4EFE1" stroke="#1C1917" stroke-width="2.5" />
+            <text x="0" y="5" text-anchor="middle" font-size="13" font-weight="900" fill="#1C1917">嘭!</text>
+          </g>
+        </g>
+      </svg>`;
+  }
+
+  return `
+    <div class="magic-photo-frame">
+      <div class="magic-photo-stage">
+        ${sceneSvg}
+        <div class="magic-halftone"></div>
+        <div class="magic-flicker"></div>
+        <div class="magic-scratch"></div>
+      </div>
+      <div class="magic-photo-caption">▲ 現場閉路電視直擊（動態相片）</div>
+    </div>
+  `;
 }
 
 function buildModalHtml(shift) {
@@ -34,7 +157,6 @@ function buildModalHtml(shift) {
   if (!modal) return '';
 
   if (modal.type === 'job_order') {
-    const loss = Math.max(0, shift.operatingCost - shift.honestFee);
     const taskListHtml = (shift.repairs || [])
       .map((r, idx) => {
         const def = getRepairTaskDef(r.taskId);
@@ -52,26 +174,22 @@ function buildModalHtml(shift) {
     return `
       <div class="modal-backdrop">
         <div class="modal-card job-order-card">
-          <span class="modal-kicker">📋 維修工作單</span>
+          <span class="modal-kicker">📋 派工單（車房打工仔）</span>
           <h2 class="modal-title">Lv.${shift.car.level} ${shift.car.name} · ${shift.customer.name}</h2>
           <div class="review-box">
             <p class="review-quote">「${shift.customer.introLine || '師傅唔該幫手整好佢！'}」</p>
           </div>
           <div class="job-tasks-box">
-            <div class="job-box-label">必須完成維修項目（個客望住都整得）</div>
+            <div class="job-box-label">老細交帶正經整車（個客望住都整得・進度唔歸零）</div>
             ${taskListHtml}
           </div>
           <div class="breakdown-box">
             <div class="breakdown-row">
-              <span>正價維修費</span>
-              <span class="val">+$${shift.honestFee.toLocaleString()}</span>
+              <span>基本人工</span>
+              <span class="val">+$${(shift.baseWage || 0).toLocaleString()}</span>
             </div>
-            <div class="breakdown-row is-loss">
-              <span>車房成本</span>
-              <span class="val">-$${shift.operatingCost.toLocaleString()}</span>
-            </div>
-            <div class="job-loss-warn">
-              淨整會蝕 $${loss.toLocaleString()}！趁佢唔覺意拆件補數！
+            <div class="job-side-hint">
+              靠呢份人工儲到幾時？趁個客唔覺意「秘撈外快」拆幾件補數！
             </div>
           </div>
           <button type="button" class="btn btn-primary btn-block" data-modal-action="begin-work">
@@ -93,7 +211,7 @@ function buildModalHtml(shift) {
             <div class="rare-showcase-name">${p.name}</div>
             <div class="rare-showcase-price">劏車場回收價：$${p.price.toLocaleString()}</div>
           </div>
-          <p class="modal-body">直接賣出去補貼盈虧，定係留返日後裝落自己架車？</p>
+          <p class="modal-body">直接賣出去袋外快，定係留返日後裝落自己架車？</p>
           <div class="modal-actions">
             <button type="button" class="btn btn-gold btn-block" data-modal-action="rare-sell">
               賣去劏車場 (+$${p.price.toLocaleString()})
@@ -109,13 +227,14 @@ function buildModalHtml(shift) {
 
   if (modal.type === 'review') {
     const starsStr = '★'.repeat(modal.stars) + '☆'.repeat(Math.max(0, 5 - modal.stars));
+    const hasSide = (modal.stolenCash || 0) > 0;
     return `
       <div class="modal-backdrop">
-        <div class="modal-card ${modal.isLoss ? 'is-caught' : ''}">
-          <span class="modal-kicker ${modal.isLoss ? 'is-red' : ''}">
-            ${modal.isLoss ? `蝕本生意 ${formatSignedMoney(modal.finalDelta)}` : `交車成功 ${formatSignedMoney(modal.finalDelta)}`}
+        <div class="modal-card">
+          <span class="modal-kicker">
+            收工袋 +$${modal.finalDelta.toLocaleString()}
           </span>
-          <h2 class="modal-title">${modal.isLoss ? '整得好靚，但計錯數蝕錢…' : '安全過關，回本又賺到錢！'}</h2>
+          <h2 class="modal-title">${hasSide ? '交到貨又秘撈到外快！' : '老實交到貨，人工照出！'}</h2>
           <div class="review-box">
             <div class="review-head">
               <span>${modal.reviewerName}</span>
@@ -125,15 +244,11 @@ function buildModalHtml(shift) {
           </div>
           <div class="breakdown-box">
             <div class="breakdown-row">
-              <span>正價維修費</span>
-              <span class="val">+$${modal.honestFee.toLocaleString()}</span>
-            </div>
-            <div class="breakdown-row is-loss">
-              <span>車房成本</span>
-              <span class="val">-$${modal.operatingCost.toLocaleString()}</span>
+              <span>基本人工</span>
+              <span class="val">+$${modal.baseWage.toLocaleString()}</span>
             </div>
             <div class="breakdown-row">
-              <span>偷拆外快（${modal.removedCount} 件）</span>
+              <span>秘撈外快（${modal.removedCount} 件）</span>
               <span class="val">+$${modal.stolenCash.toLocaleString()}</span>
             </div>
             ${
@@ -144,9 +259,9 @@ function buildModalHtml(shift) {
                   </div>`
                 : ''
             }
-            <div class="breakdown-row ${modal.isLoss ? 'is-loss' : 'is-bonus'}" style="border-top:1.5px dashed #C9B293;padding-top:5px;">
-              <span>本轉淨盈虧</span>
-              <span class="val">${formatSignedMoney(modal.finalDelta)}</span>
+            <div class="breakdown-row is-bonus" style="border-top:1.5px dashed #C9B293;padding-top:5px;">
+              <span>本轉實袋總數</span>
+              <span class="val">+$${modal.finalDelta.toLocaleString()}</span>
             </div>
             <div class="breakdown-row is-bonus">
               <span>車房威望</span>
@@ -175,7 +290,7 @@ function buildModalHtml(shift) {
           </div>
           <div class="breakdown-box">
             <div class="breakdown-row is-loss">
-              <span>損失偷拆外快</span>
+              <span>沒收秘撈外快</span>
               <span class="val">-$${modal.forfeited.toLocaleString()}</span>
             </div>
             <div class="breakdown-row is-loss">
@@ -202,6 +317,7 @@ function buildModalHtml(shift) {
         </div>
         <span class="newspaper-tag">突發新聞</span>
         <h2 class="newspaper-headline">${modal.headline}</h2>
+        ${buildMagicNewspaperPhotoHtml(modal.crashKind)}
         <p class="newspaper-lead"><strong>出事原因：</strong>${modal.reasonText}。<br />${modal.body}</p>
         <div class="newspaper-keep">✓ 車庫、現金、稀有件同圖鑑紀錄全部保留。</div>
         <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">換個招牌重新開工</button>
@@ -291,12 +407,13 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     pill.classList.toggle('is-repair', isRepair);
     pill.classList.toggle('is-steal', !isRepair);
     pill.classList.toggle('is-rare', isRare);
+    pill.classList.toggle('is-heavy', Boolean(!isRepair && target.isHeavy));
 
     pill.querySelector('#hold-mode').textContent = isRepair
       ? '🔧 維修中・望住都整得'
       : '🕵️ 偷拆中・睇水！';
     pill.querySelector('#hold-name').textContent = isRepair
-      ? target.def.name
+      ? `${target.def.name} ${Math.round(Math.min(1, progress01) * 100)}%`
       : `${target.def.name} $${target.def.price.toLocaleString()}`;
 
     const fg = pill.querySelector('#hold-ring-fg');
@@ -308,9 +425,9 @@ export function mountPlayView(container, sceneManager, canvasEl) {
   function stopHolding() {
     if (!holdTarget) return;
     soundManager.stopDismantle();
+    const s = getState();
     if (holdTarget.kind === 'repair') {
       sceneManager.setRepairHolding(holdTarget.repairIndex, false);
-      updateRepairThumbProgress(0);
       const tb = root.querySelector('#repair-thumb-btn');
       if (tb) tb.classList.remove('is-holding');
     } else {
@@ -318,13 +435,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
     holdTarget = null;
     hideHoldPill();
-    const s = getState();
     if (s.shift) {
       s.shift.holdingKind = null;
       s.shift.holdingSlotIndex = null;
       s.shift.holdingLugnutIndex = null;
       s.shift.holdingRepairIndex = null;
       s.shift.holdingProgress = 0;
+      // Preserve cumulative progress visually after releasing repair hold!
+      syncRepairThumbBtn(s.shift);
     }
   }
 
@@ -339,29 +457,38 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     soundManager.unlock();
     stopHolding();
+    const startMs = Math.max(0, Math.min(def.holdMs, rep.elapsedMs || 0));
+    const startP = startMs / def.holdMs;
     holdTarget = {
       kind: 'repair',
       repairIndex,
       viaThumb,
       def,
-      elapsedMs: 0,
+      elapsedMs: startMs,
       durationMs: def.holdMs,
+      isHeavy: false,
       sparkCd: 90,
       screenX,
       screenY,
     };
     shift.holdingKind = 'repair';
     shift.holdingRepairIndex = repairIndex;
-    shift.holdingProgress = 0;
+    shift.holdingProgress = startP;
     sceneManager.setRepairHolding(repairIndex, true);
     if (viaThumb) {
       const tb = root.querySelector('#repair-thumb-btn');
       if (tb) tb.classList.add('is-holding');
-      updateRepairThumbProgress(0);
+      updateRepairThumbProgress(startP);
+      const titleEl = root.querySelector('#rt-title');
+      if (titleEl) {
+        const pct = Math.round(startP * 100);
+        titleEl.textContent = pct > 0 ? `🔧 繼續維修：${def.name} ${pct}%` : `🔧 長按維修：${def.name}`;
+      }
     } else {
-      showOrUpdateHoldPill(screenX, screenY, holdTarget, 0);
+      showOrUpdateHoldPill(screenX, screenY, holdTarget, startP);
     }
-    soundManager.startDismantle(0);
+    soundManager.startDismantle(0, { heavy: false });
+    soundManager.updateDismantleProgress(startP);
   }
 
   function onCanvasPointerDown(e) {
@@ -397,6 +524,15 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
 
     stopHolding();
+    const removedHeadlights = shift.parts.filter((p) => {
+      const pd = getPartDef(p.partId);
+      return pd && pd.hiddenCategory === 'limit_headlight' && p.removed;
+    }).length;
+    const isHeavy =
+      def.hiddenCategory === 'fatal' ||
+      (def.hiddenCategory === 'limit_lugnut' && slot.lugnutsRemoved >= 2) ||
+      (def.hiddenCategory === 'limit_headlight' && removedHeadlights >= 1);
+
     const drillBonus = 1 + (s.save.tools.drillLevel || 0) * 0.5;
     holdTarget = {
       kind: 'steal',
@@ -405,6 +541,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       def,
       elapsedMs: 0,
       durationMs: Math.max(520, Math.round(def.holdMs / drillBonus)),
+      isHeavy,
       sparkCd: 70,
       screenX,
       screenY,
@@ -417,7 +554,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     sceneManager.setPartHolding(hit.partSlotIndex, hit.lugnutIndex, true);
     showOrUpdateHoldPill(screenX, screenY, holdTarget, 0);
-    soundManager.startDismantle(s.save.tools.drillLevel || 0);
+    soundManager.startDismantle(s.save.tools.drillLevel || 0, { heavy: isHeavy });
   }
 
   function buildHudShell() {
@@ -461,6 +598,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         </div>
       </div>
 
+      <div class="steal-dots-layer" id="steal-dots-layer"></div>
       <div class="repair-markers-layer" id="repair-markers-layer"></div>
 
       <div class="hold-pill" id="hold-pill" style="display:none;">
@@ -484,7 +622,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
             <span class="repair-thumb-fill" id="repair-thumb-fill"></span>
             <span class="repair-thumb-content">
               <span class="rt-title" id="rt-title">🔧 長按維修</span>
-              <span class="rt-sub">望住都整得</span>
+              <span class="rt-sub">望住都整得・進度唔歸零</span>
             </span>
           </button>
         </div>
@@ -583,14 +721,18 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       btn.style.display = 'none';
       return;
     }
+    const progress01 = Math.max(0, Math.min(1, (activeRep.elapsedMs || 0) / activeRep.def.holdMs));
+    const pct = Math.round(progress01 * 100);
     btn.style.display = 'flex';
-    titleEl.textContent = `🔧 長按維修：${activeRep.def.name}`;
+    updateRepairThumbProgress(progress01);
+    titleEl.textContent =
+      pct > 0 ? `🔧 繼續維修：${activeRep.def.name} ${pct}%` : `🔧 長按維修：${activeRep.def.name}`;
   }
 
   function syncObjectives(shift) {
     const rep = getRepairProgress(shift);
-    const eco = getShiftEconomics(shift);
-    const sig = `${rep.done}/${rep.total}|${eco.netProfit}`;
+    const pay = getShiftPay(shift);
+    const sig = `${rep.done}/${rep.total}|${pay.stolenCash}|${pay.baseWage}`;
     if (sig === lastObjSig) return;
     lastObjSig = sig;
 
@@ -607,12 +749,12 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     const profEl = root.querySelector('#obj-profit');
     if (profEl) {
-      if (eco.netProfit < 0) {
-        profEl.className = 'obj-pill is-loss';
-        profEl.textContent = `💰 ${formatSignedMoney(eco.netProfit)}（仲蝕緊）`;
+      if (pay.stolenCash <= 0) {
+        profEl.className = 'obj-pill is-cash-side';
+        profEl.textContent = `💵 外快：$0`;
       } else {
         profEl.className = 'obj-pill is-profit';
-        profEl.textContent = `💰 ${formatSignedMoney(eco.netProfit)}（有賺！）`;
+        profEl.textContent = `💵 外快：+$${pay.stolenCash.toLocaleString()}`;
       }
     }
 
@@ -624,14 +766,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         hBtn.className = 'btn handover-dock-btn is-locked';
         hMain.textContent = '未整完';
         hSub.textContent = '按右下🔧';
-      } else if (eco.netProfit < 0) {
+      } else if (pay.stolenCash <= 0) {
         hBtn.className = 'btn btn-primary handover-dock-btn';
-        hMain.textContent = '交車結算';
-        hSub.textContent = '仲蝕，偷多件？';
+        hMain.textContent = '交車收工';
+        hSub.textContent = '未秘撈喎？';
       } else {
         hBtn.className = 'btn btn-gold handover-dock-btn';
-        hMain.textContent = '交車結算';
-        hSub.textContent = `賺 ${formatSignedMoney(eco.netProfit)}`;
+        hMain.textContent = '交車收工';
+        hSub.textContent = `袋 +$${pay.totalPreview.toLocaleString()}`;
       }
     }
   }
@@ -706,28 +848,86 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
   }
 
-  function syncRepairMarkers() {
-    const layer = root.querySelector('#repair-markers-layer');
+  function syncStealDots(shift) {
+    const layer = root.querySelector('#steal-dots-layer');
     if (!layer) return;
-    const markers = sceneManager.getActiveRepairScreenMarkers();
-    if (markers.length === 0) {
-      layer.innerHTML = '';
+    if (!shift || isShiftPaused()) {
+      if (layer.childElementCount > 0) layer.innerHTML = '';
       return;
     }
+    const markers = sceneManager.getActiveStealScreenMarkers();
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
-    // Tiny clean green dot pins (24x24) so the 3D car stays completely visible!
-    layer.innerHTML = markers
-      .filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 76 && m.y < h - 86)
-      .map(
-        (m) => `
-        <div class="repair-pin ${m.repairIndex === selectedRepairIndex ? 'is-selected' : ''}"
-          style="left:${m.x.toFixed(0)}px;top:${m.y.toFixed(0)}px;">
-          🔧
-        </div>
-      `,
-      )
-      .join('');
+    const visible = markers.filter((m) => m.inFront && m.x > 14 && m.x < w - 14 && m.y > 88 && m.y < h - 86);
+    const keepKeys = new Set();
+
+    for (const m of visible) {
+      const key = `${m.slotIndex}:${m.lugnutIndex === null ? 'x' : m.lugnutIndex}`;
+      keepKeys.add(key);
+      let el = layer.querySelector(`[data-dot-key="${key}"]`);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = `steal-dot${m.isRare ? ' is-rare' : ''}`;
+        el.dataset.dotKey = key;
+        layer.appendChild(el);
+      }
+      el.style.left = `${m.x.toFixed(1)}px`;
+      el.style.top = `${m.y.toFixed(1)}px`;
+    }
+
+    Array.from(layer.children).forEach((child) => {
+      if (!keepKeys.has(child.dataset.dotKey)) child.remove();
+    });
+  }
+
+  function syncRepairMarkers(shift) {
+    const layer = root.querySelector('#repair-markers-layer');
+    if (!layer) return;
+    if (!shift || isShiftPaused()) {
+      if (layer.childElementCount > 0) layer.innerHTML = '';
+      return;
+    }
+    const markers = sceneManager.getActiveRepairScreenMarkers();
+    const w = layer.clientWidth || 360;
+    const h = layer.clientHeight || 640;
+    const visible = markers.filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 76 && m.y < h - 86);
+    const keepKeys = new Set();
+
+    for (const m of visible) {
+      const key = String(m.repairIndex);
+      keepKeys.add(key);
+      const rep = shift.repairs[m.repairIndex];
+      const def = rep ? getRepairTaskDef(rep.taskId) : null;
+      const p = rep && def ? Math.max(0, Math.min(1, (rep.elapsedMs || 0) / def.holdMs)) : 0;
+      const dashOffset = (PIN_RING_CIRC * (1 - p)).toFixed(1);
+
+      let el = layer.querySelector(`[data-pin-key="${key}"]`);
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'repair-pin';
+        el.dataset.pinKey = key;
+        el.innerHTML = `
+          <svg class="repair-pin-ring" viewBox="0 0 30 30" aria-hidden="true">
+            <circle class="rp-bg" cx="15" cy="15" r="12" />
+            <circle class="rp-fg" cx="15" cy="15" r="12"
+              stroke-dasharray="${PIN_RING_CIRC.toFixed(1)}"
+              stroke-dashoffset="${PIN_RING_CIRC.toFixed(1)}" />
+          </svg>
+          <span class="repair-pin-ico">🔧</span>
+        `;
+        layer.appendChild(el);
+      }
+      el.classList.toggle('is-selected', m.repairIndex === selectedRepairIndex);
+      el.classList.toggle('has-progress', p > 0);
+      el.style.left = `${m.x.toFixed(1)}px`;
+      el.style.top = `${m.y.toFixed(1)}px`;
+      const fg = el.querySelector('.rp-fg');
+      if (fg) fg.setAttribute('stroke-dashoffset', dashOffset);
+    }
+
+    Array.from(layer.children).forEach((child) => {
+      if (!keepKeys.has(child.dataset.pinKey)) child.remove();
+    });
   }
 
   function syncModal(shift) {
@@ -778,7 +978,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const s = getState();
     const shift = s.shift;
     if (s.screen !== 'play' || !shift) {
-      return { aiState: 'distracted', handPose: 'idle', holdProgress: 0, wheelWobble: false };
+      return { aiState: 'distracted', handPose: 'idle', holdProgress: 0, wheelWobble: false, heavyHold: false };
     }
 
     if (!isShiftPaused()) {
@@ -833,8 +1033,19 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           shift.holdingProgress = p;
           soundManager.updateDismantleProgress(p);
 
+          if (holdTarget.kind === 'repair') {
+            const rep = shift.repairs[holdTarget.repairIndex];
+            if (rep) {
+              rep.elapsedMs = Math.min(holdTarget.durationMs, holdTarget.elapsedMs);
+            }
+          }
+
           if (holdTarget.viaThumb) {
             updateRepairThumbProgress(p);
+            const titleEl = root.querySelector('#rt-title');
+            if (titleEl) {
+              titleEl.textContent = `🔧 維修中：${holdTarget.def.name} ${Math.round(p * 100)}%`;
+            }
           } else {
             showOrUpdateHoldPill(holdTarget.screenX, holdTarget.screenY, holdTarget, p);
           }
@@ -878,7 +1089,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       }
     }
 
-    syncRepairMarkers();
+    syncStealDots(shift);
+    syncRepairMarkers(shift);
 
     const lugSlot = shift.parts.find((p) => p.partId === 'wheel_lugnut');
     const handPose =
@@ -895,6 +1107,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       handPose,
       holdProgress: holdTarget ? holdTarget.elapsedMs / holdTarget.durationMs : 0,
       wheelWobble: Boolean(lugSlot && lugSlot.lugnutsRemoved >= 2),
+      heavyHold: Boolean(holdTarget && holdTarget.isHeavy),
     };
   }
 

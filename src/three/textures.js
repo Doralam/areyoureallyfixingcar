@@ -220,3 +220,89 @@ export function createWoodTexture(hex = '#8B5E3C') {
   }
   return finalizeTexture(c);
 }
+
+export function createSrsTexture() {
+  const c = makeCanvas(256, 192);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#252322';
+  ctx.fillRect(0, 0, 256, 192);
+  ctx.strokeStyle = '#52525B';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(10, 10, 236, 172);
+  ctx.fillStyle = '#F8FAFC';
+  ctx.font = '900 72px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('SRS', 128, 76);
+  ctx.fillStyle = '#EF4444';
+  ctx.fillRect(36, 122, 184, 34);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 22px ui-monospace, Menlo, monospace';
+  ctx.fillText('AIRBAG', 128, 139);
+  return finalizeTexture(c);
+}
+
+export function createBrakeWarningTexture() {
+  const c = makeCanvas(256, 192);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#B91C1C';
+  ctx.fillRect(0, 0, 256, 192);
+  ctx.strokeStyle = '#F8FAFC';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 240, 176);
+
+  // Warning triangle
+  ctx.fillStyle = '#FACC15';
+  ctx.strokeStyle = '#111827';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(128, 24);
+  ctx.lineTo(170, 96);
+  ctx.lineTo(86, 96);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#111827';
+  ctx.font = '900 46px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('!', 128, 72);
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 52px ui-monospace, Menlo, monospace';
+  ctx.fillText('BRAKE', 128, 146);
+  return finalizeTexture(c);
+}
+
+export function createSteeringMarkTexture() {
+  const c = makeCanvas(256, 96);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#CBD5E1';
+  ctx.fillRect(0, 0, 256, 96);
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(0, 0, 256, 20);
+  ctx.fillRect(0, 76, 256, 20);
+  ctx.fillStyle = '#111827';
+  ctx.font = '900 42px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('STEER', 128, 49);
+  return finalizeTexture(c);
+}
+
+export function createPressButtonTexture() {
+  const c = makeCanvas(192, 128);
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#DC2626';
+  ctx.fillRect(0, 0, 192, 128);
+  ctx.strokeStyle = '#FEE2E2';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(8, 8, 176, 112);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 40px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PRESS', 96, 65);
+  return finalizeTexture(c);
+}

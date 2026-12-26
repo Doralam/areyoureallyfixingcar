@@ -1924,3 +1924,415 @@ button,
   0% { transform: scale(1); }
   100% { transform: scale(1.1); }
 }
+
+/* ==================== Bottom Dock Pin Fix & Tightened Height ==================== */
+
+#modal-slot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+
+.play-layer {
+  justify-content: flex-start;
+  padding: 6px 8px 6px;
+}
+
+.newspaper-card {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+
+.newspaper-siren-strip {
+  flex: 0 0 auto;
+}
+
+.bottom-area {
+  margin-top: auto;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  z-index: 20;
+}
+
+.play-bottom-dock {
+  gap: 5px;
+}
+
+.view-tabs {
+  padding: 3px;
+  border-radius: 14px;
+}
+
+.view-tab {
+  padding: 4px 2px 3px;
+  gap: 1px;
+  font-size: 10px;
+}
+
+.view-tab .v-ico {
+  font-size: 14px;
+}
+
+.handover-dock-btn {
+  flex: 0 0 104px;
+  padding: 4px 6px;
+  border-radius: 14px;
+}
+
+.repair-thumb-btn {
+  padding: 8px 14px;
+  min-width: 186px;
+  border-radius: 14px;
+}
+
+/* ==================== Employee Wage Framing ==================== */
+
+.obj-pill.is-cash-side {
+  background: rgba(255, 248, 236, 0.94);
+  color: var(--espresso);
+  border-color: var(--espresso);
+}
+
+.job-side-hint {
+  margin-top: 3px;
+  background: #FEF3C7;
+  border: 1.5px solid var(--gold-dark);
+  color: #78350F;
+  border-radius: 9px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 900;
+  text-align: center;
+}
+
+/* ==================== Stealable Amber Discovery Dots ==================== */
+
+.steal-dots-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 11;
+}
+
+.steal-dot {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle at 35% 35%, #FEF08A 0%, #F59E0B 72%, #B45309 100%);
+  border: 1.5px solid #FFFDF8;
+  box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.35), 0 0 10px rgba(245, 158, 11, 0.8);
+  animation: stealDotPulse 1.35s ease-in-out infinite;
+}
+
+.steal-dot.is-rare {
+  width: 13px;
+  height: 13px;
+  box-shadow:
+    0 0 0 3px rgba(250, 204, 21, 0.55),
+    0 0 14px rgba(250, 204, 21, 0.98);
+}
+
+@keyframes stealDotPulse {
+  0%, 100% {
+    transform: translate(-50%, -50%) scale(0.92);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translate(-50%, -50%) scale(1.24);
+    opacity: 1;
+  }
+}
+
+/* ==================== Repair Pin Circular SVG Progress Ring ==================== */
+
+.repair-pin {
+  width: 30px;
+  height: 30px;
+  background: rgba(20, 83, 45, 0.92);
+  border: 1.5px solid rgba(255, 255, 255, 0.9);
+  padding: 0;
+  animation: repairPinBob 0.9s ease-in-out infinite alternate;
+}
+
+.repair-pin.has-progress {
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5), 0 0 14px rgba(250, 204, 21, 0.85);
+}
+
+.repair-pin-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.rp-bg {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.25);
+  stroke-width: 3.2;
+}
+
+.rp-fg {
+  fill: none;
+  stroke: #FEF08A;
+  stroke-width: 3.4;
+  stroke-linecap: round;
+}
+
+.repair-pin-ico {
+  position: relative;
+  z-index: 2;
+  font-size: 11px;
+  line-height: 1;
+}
+
+@keyframes repairPinBob {
+  0% { transform: translate(-50%, -50%) translateY(0); }
+  100% { transform: translate(-50%, -50%) translateY(-3px); }
+}
+
+.repair-pin.is-selected {
+  transform: translate(-50%, -50%) scale(1.18);
+  animation: none;
+}
+
+/* ==================== Diegetic Heavy Hold Wobble (No Spoiler Text) ==================== */
+
+.hold-pill.is-heavy {
+  box-shadow: 0 5px 0 #1C1917, 0 10px 26px rgba(0, 0, 0, 0.55);
+  animation: heavyStrainWobble 0.22s linear infinite;
+}
+
+@keyframes heavyStrainWobble {
+  0% { transform: translate(-50%, -50%) translate(0px, 0px); }
+  25% { transform: translate(-50%, -50%) translate(-1.6px, 0.8px); }
+  50% { transform: translate(-50%, -50%) translate(1.4px, -0.7px); }
+  75% { transform: translate(-50%, -50%) translate(-1px, -0.9px); }
+  100% { transform: translate(-50%, -50%) translate(1.1px, 0.6px); }
+}
+
+/* ==================== Harry Potter–Style Moving Newspaper Photo ==================== */
+
+.magic-photo-frame {
+  background: #231D17;
+  border: 2.5px solid #1A1410;
+  border-radius: 6px;
+  padding: 4px;
+  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.55);
+}
+
+.magic-photo-stage {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 280 / 128;
+  overflow: hidden;
+  border-radius: 3px;
+  background: #DED5C1;
+}
+
+.magic-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: sepia(0.45) contrast(1.08) brightness(0.95);
+}
+
+.magic-halftone {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(26, 20, 16, 0.24) 1px, transparent 1px);
+  background-size: 4px 4px;
+  opacity: 0.42;
+}
+
+.magic-flicker {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: rgba(244, 239, 225, 0.08);
+  animation: filmFlicker 2.8s steps(6) infinite;
+}
+
+.magic-scratch {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  background: rgba(244, 239, 225, 0.42);
+  pointer-events: none;
+  animation: filmScratch 3.4s linear infinite;
+}
+
+.magic-photo-caption {
+  margin-top: 3px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #E7E1D1;
+  text-align: center;
+  letter-spacing: 0.04em;
+}
+
+/* Wheel pop-off loop */
+.mp-road-dash {
+  animation: roadScroll 0.65s linear infinite;
+}
+.mp-car-tilt {
+  animation: carTiltBounce 2.6s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: left bottom;
+}
+.mp-loose-wheel {
+  animation: looseWheelRun 2.6s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mp-cone {
+  animation: coneKnock 2.6s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+.mp-sparks {
+  animation: sparkFlash 0.42s steps(2) infinite;
+}
+
+/* Blind night sign crash loop */
+.mp-car-blind {
+  animation: blindCarCrash 2.8s ease-in-out infinite;
+}
+.mp-sign {
+  animation: signRattle 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+.mp-stars {
+  animation: dizzyStars 2.8s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+/* Downhill flowerbed crash loop */
+.mp-car-skid {
+  animation: carSkidDown 2.8s cubic-bezier(0.25, 0.6, 0.35, 1) infinite;
+}
+.mp-smoke {
+  animation: smokePuff 2.8s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mp-boom {
+  animation: boomPop 2.8s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mp-leaves {
+  animation: leavesFly 2.8s ease-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mp-siren-bg {
+  animation: sirenBgPulse 0.9s steps(2) infinite;
+}
+
+@keyframes filmFlicker {
+  0%, 100% { opacity: 0.05; }
+  30% { opacity: 0.16; }
+  55% { opacity: 0.02; }
+  75% { opacity: 0.12; }
+}
+
+@keyframes filmScratch {
+  0% { left: -10%; opacity: 0; }
+  12% { left: 26%; opacity: 0.5; }
+  14% { left: 26%; opacity: 0; }
+  62% { left: 74%; opacity: 0; }
+  64% { left: 74%; opacity: 0.45; }
+  67% { left: 74%; opacity: 0; }
+  100% { left: 110%; opacity: 0; }
+}
+
+@keyframes roadScroll {
+  from { stroke-dashoffset: 0; }
+  to { stroke-dashoffset: 40; }
+}
+
+@keyframes carTiltBounce {
+  0%, 18% { transform: translate(0, 0) rotate(0deg); }
+  36%, 82% { transform: translate(-2px, 2px) rotate(9deg); }
+  90%, 100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes looseWheelRun {
+  0%, 16% { transform: translate(0, 0) rotate(0deg); opacity: 1; }
+  45% { transform: translate(52px, -18px) rotate(260deg); opacity: 1; }
+  64% { transform: translate(88px, 4px) rotate(520deg); opacity: 1; }
+  88% { transform: translate(124px, -6px) rotate(720deg); opacity: 0; }
+  100% { transform: translate(0, 0) rotate(0deg); opacity: 0; }
+}
+
+@keyframes coneKnock {
+  0%, 54% { transform: translate(0, 0) rotate(0deg); }
+  68%, 90% { transform: translate(14px, 0) rotate(78deg); }
+  100% { transform: translate(0, 0) rotate(0deg); }
+}
+
+@keyframes sparkFlash {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 0.15; }
+}
+
+@keyframes blindCarCrash {
+  0%, 12% { transform: translate(0, 0); }
+  52% { transform: translate(90px, 0); }
+  60% { transform: translate(82px, 0); }
+  78%, 100% { transform: translate(0, 0); }
+}
+
+@keyframes signRattle {
+  0%, 50% { transform: rotate(0deg); }
+  56% { transform: rotate(18deg); }
+  64% { transform: rotate(-10deg); }
+  72% { transform: rotate(6deg); }
+  84%, 100% { transform: rotate(0deg); }
+}
+
+@keyframes dizzyStars {
+  0%, 48% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+  58%, 82% { opacity: 1; transform: translate(-2px, -8px) scale(1.1); }
+  100% { opacity: 0; transform: translate(0, 0) scale(0.4); }
+}
+
+@keyframes carSkidDown {
+  0%, 8% { transform: translate(0, 0); }
+  48% { transform: translate(84px, 26px); }
+  54% { transform: translate(78px, 24px); }
+  82%, 100% { transform: translate(0, 0); }
+}
+
+@keyframes smokePuff {
+  0%, 10% { opacity: 0; transform: translate(0, 0) scale(0.6); }
+  36% { opacity: 0.85; transform: translate(-10px, -6px) scale(1.05); }
+  62%, 100% { opacity: 0; transform: translate(-22px, -14px) scale(1.3); }
+}
+
+@keyframes boomPop {
+  0%, 45% { opacity: 0; transform: scale(0.2); }
+  52%, 72% { opacity: 1; transform: scale(1.1); }
+  82%, 100% { opacity: 0; transform: scale(0.4); }
+}
+
+@keyframes leavesFly {
+  0%, 46% { opacity: 0; transform: translate(0, 0); }
+  60% { opacity: 1; transform: translate(8px, -22px); }
+  78%, 100% { opacity: 0; transform: translate(18px, -10px); }
+}
+
+@keyframes sirenBgPulse {
+  0%, 100% { opacity: 0.08; }
+  50% { opacity: 0.34; }
+}

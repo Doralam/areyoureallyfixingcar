@@ -97,7 +97,7 @@ class SoundManager {
 
   // ---- Dismantle Hold Loop ----
 
-  startDismantle(drillLevel = 0) {
+  startDismantle(drillLevel = 0, { heavy = false } = {}) {
     this.stopDismantle();
     if (this.muted) return;
     const ctx = this.ensureContext();
@@ -105,9 +105,30 @@ class SoundManager {
 
     this.dismantleActive = true;
     this.dismantleLevel = drillLevel;
+    this.dismantleHeavy = Boolean(heavy);
     this.dismantleProgress = 0;
 
-    if (drillLevel > 0) {
+    // Tense low metallic strain oscillator when pulling critical safety hardware
+    if (heavy) {
+      const now = ctx.currentTime;
+      const strainOsc = ctx.createOscillator();
+      const strainFilter = ctx.createBiquadFilter();
+      const strainAmp = ctx.createGain();
+      strainOsc.type = 'sawtooth';
+      strainOsc.frequency.setValueAtTime(95, now);
+      strainFilter.type = 'bandpass';
+      strainFilter.frequency.setValueAtTime(220, now);
+      strainFilter.Q.setValueAtTime(4.5, now);
+      strainAmp.gain.setValueAtTime(0.0001, now);
+      strainAmp.gain.linearRampToValueAtTime(0.055, now + 0.14);
+      strainOsc.connect(strainFilter);
+      strainFilter.connect(strainAmp);
+      strainAmp.connect(ctx.destination);
+      strainOsc.start(now);
+      this.strainNodes = { osc: strainOsc, filter: strainFilter, amp: strainAmp };
+    }
+
+    if (drillLevel > 0 && !heavy) {
       const now = ctx.currentTime;
       const osc = ctx.createOscillator();
       const lfo = ctx.createOscillator();
@@ -139,11 +160,21 @@ class SoundManager {
       const tick = () => {
         if (!this.dismantleActive || this.muted) return;
         const p = Math.min(1, Math.max(0, this.dismantleProgress));
-        const freq = 980 + p * 860;
-        this.playNoise(0.036, { filterType: 'bandpass', freq, q: 5.5, gain: 0.11 });
-        this.playTone(480 + p * 420, 0.025, { type: 'square', gain: 0.045, endFreq: 260 + p * 180 });
-        const nextMs = Math.round(132 - p * 56);
-        this.ratchetTimer = window.setTimeout(tick, nextMs);
+        if (this.dismantleHeavy) {
+          // Slow, heavy, sticky metallic clank + creak
+          this.playNoise(0.065, { filterType: 'bandpass', freq: 420 + p * 220, q: 4.5, gain: 0.14 });
+          this.playTone(155 + p * 95, 0.085, { type: 'sawtooth', gain: 0.065, endFreq: 96 + p * 35 });
+          this.playTone(310 + p * 140, 0.06, { type: 'triangle', gain: 0.04, endFreq: 190, delay: 0.05 });
+          const nextMs = Math.round(270 - p * 65);
+          this.ratchetTimer = window.setTimeout(tick, nextMs);
+        } else {
+          // Crisp light ratchet
+          const freq = 980 + p * 860;
+          this.playNoise(0.036, { filterType: 'bandpass', freq, q: 5.5, gain: 0.11 });
+          this.playTone(480 + p * 420, 0.025, { type: 'square', gain: 0.045, endFreq: 260 + p * 180 });
+          const nextMs = Math.round(132 - p * 56);
+          this.ratchetTimer = window.setTimeout(tick, nextMs);
+        }
       };
       tick();
     }
@@ -157,10 +188,16 @@ class SoundManager {
       this.drillNodes.osc.frequency.setTargetAtTime(base + this.dismantleProgress * 320, now, 0.04);
       this.drillNodes.filter.frequency.setTargetAtTime(920 + this.dismantleProgress * 1200, now, 0.04);
     }
+    if (this.strainNodes && this.ctx && !this.muted) {
+      const now = this.ctx.currentTime;
+      this.strainNodes.osc.frequency.setTargetAtTime(95 + this.dismantleProgress * 60, now, 0.06);
+      this.strainNodes.filter.frequency.setTargetAtTime(220 + this.dismantleProgress * 260, now, 0.06);
+    }
   }
 
   stopDismantle() {
     this.dismantleActive = false;
+    this.dismantleHeavy = false;
     if (this.ratchetTimer !== null) {
       window.clearTimeout(this.ratchetTimer);
       this.ratchetTimer = null;
@@ -176,6 +213,17 @@ class SoundManager {
         // Ignore already-stopped nodes
       }
       this.drillNodes = null;
+    }
+    if (this.strainNodes && this.ctx) {
+      try {
+        const now = this.ctx.currentTime;
+        this.strainNodes.amp.gain.cancelScheduledValues(now);
+        this.strainNodes.amp.gain.setTargetAtTime(0.0001, now, 0.02);
+        this.strainNodes.osc.stop(now + 0.09);
+      } catch {
+        // Ignore already-stopped nodes
+      }
+      this.strainNodes = null;
     }
   }
 

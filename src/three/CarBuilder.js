@@ -3,7 +3,14 @@ import { RoundedBoxGeometry } from 'three/addons/RoundedBoxGeometry.js';
 import { getChassis } from '../data/chassis.js';
 import { getModItem } from '../data/mods.js';
 import { getPartDef, getRepairTaskDef } from '../data/parts.js';
-import { createPlateTexture, createPandaDoorTexture } from './textures.js';
+import {
+  createPlateTexture,
+  createPandaDoorTexture,
+  createSrsTexture,
+  createBrakeWarningTexture,
+  createSteeringMarkTexture,
+  createPressButtonTexture,
+} from './textures.js';
 
 /**
  * Builds a smooth beveled side-profile extruded geometry facing +Z, centered on X=0.
@@ -32,7 +39,32 @@ function createProfileGeometry(points, totalWidth, { bevelThickness = 0.1, bevel
   return geom;
 }
 
-function getBodyProfile(chassisId, m, rideY) {
+function makeWindowGlassMaterial({ opacity = 0.96 } = {}) {
+  return new THREE.MeshPhysicalMaterial({
+    color: 0x1e405a,
+    emissive: 0x10283c,
+    emissiveIntensity: 0.36,
+    roughness: 0.06,
+    metalness: 0.42,
+    clearcoat: 1,
+    clearcoatRoughness: 0.04,
+    transparent: opacity < 0.99,
+    opacity,
+  });
+}
+
+function addSlantedPillar(root, x, yBottom, zBottom, yTop, zTop, thickX, widthZ, mat) {
+  const dy = yTop - yBottom;
+  const dz = zTop - zBottom;
+  const len = Math.hypot(dy, dz) + 0.03;
+  const mesh = new THREE.Mesh(new RoundedBoxGeometry(thickX, len, widthZ, 1, 0.008), mat);
+  mesh.position.set(x, (yBottom + yTop) * 0.5, (zBottom + zTop) * 0.5);
+  mesh.rotation.x = Math.atan2(dz, dy);
+  mesh.castShadow = true;
+  root.add(mesh);
+}
+
+function getBodyAndGreenhouseSpecs(chassisId, m, rideY) {
   const hl = m.length * 0.5;
   const bt = rideY + 0.08;
   const belt = rideY + m.bodyHeight;
@@ -40,97 +72,119 @@ function getBodyProfile(chassisId, m, rideY) {
 
   switch (chassisId) {
     case 'hatchback':
-      return [
-        [-hl + 0.12, bt],
-        [hl - 0.14, bt],
-        [hl - 0.04, bt + 0.24],
-        [hl - 0.12, belt - 0.02],
-        [hl - 0.72, belt + 0.06],
-        [0.14, roof],
-        [-hl + 0.36, roof],
-        [-hl + 0.06, belt + 0.06],
-        [-hl + 0.02, bt + 0.18],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.12, bt], [hl - 0.02, bt + 0.24],
+          [hl - 0.1, belt], [hl - 0.68, belt + 0.05], [-hl + 0.05, belt + 0.06],
+          [-hl + 0.02, bt + 0.18],
+        ],
+        glass: [[-hl + 0.09, belt + 0.02], [hl - 0.72, belt + 0.02], [0.16, roof - 0.02], [-hl + 0.36, roof - 0.02]],
+        roofZ: [-hl + 0.34, 0.18],
+        pillars: [
+          { zB: hl - 0.72, zT: 0.16, yB: belt + 0.02, yT: roof - 0.01, depth: 0.08, body: true },
+          { zB: -0.30, zT: -0.34, yB: belt + 0.02, yT: roof - 0.01, depth: 0.075, body: false },
+          { zB: -hl + 0.10, zT: -hl + 0.36, yB: belt + 0.02, yT: roof - 0.01, depth: 0.11, body: true },
+        ],
+      };
     case 'coupe':
-      return [
-        [-hl + 0.12, bt],
-        [hl - 0.12, bt],
-        [hl - 0.02, bt + 0.18],
-        [hl - 0.14, belt - 0.04],
-        [hl - 0.96, belt + 0.03],
-        [0.06, roof],
-        [-0.58, roof - 0.03],
-        [-hl + 0.28, belt + 0.02],
-        [-hl + 0.04, bt + 0.16],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.1, bt], [hl - 0.02, bt + 0.18],
+          [hl - 0.12, belt - 0.02], [hl - 0.96, belt + 0.04], [-hl + 0.22, belt + 0.04],
+          [-hl + 0.04, bt + 0.16],
+        ],
+        glass: [[-hl + 0.32, belt], [hl - 0.98, belt], [0.06, roof - 0.02], [-0.62, roof - 0.02]],
+        roofZ: [-0.66, 0.08],
+        pillars: [
+          { zB: hl - 0.98, zT: 0.06, yB: belt + 0.01, yT: roof - 0.01, depth: 0.075, body: true },
+          { zB: -0.28, zT: -0.32, yB: belt + 0.01, yT: roof - 0.01, depth: 0.065, body: false },
+          { zB: -hl + 0.32, zT: -0.62, yB: belt + 0.01, yT: roof - 0.01, depth: 0.1, body: true },
+        ],
+      };
     case 'convertible':
-      // Lower beltline profile only (windshield + seats built separately)
-      return [
-        [-hl + 0.1, bt],
-        [hl - 0.12, bt],
-        [hl - 0.02, bt + 0.18],
-        [hl - 0.14, belt - 0.03],
-        [hl - 0.92, belt + 0.02],
-        [-hl + 0.24, belt + 0.02],
-        [-hl + 0.04, bt + 0.16],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.1, bt], [hl - 0.02, bt + 0.18],
+          [hl - 0.12, belt - 0.02], [hl - 0.92, belt + 0.03], [-hl + 0.22, belt + 0.03],
+          [-hl + 0.04, bt + 0.16],
+        ],
+        glass: null,
+        roofZ: null,
+        pillars: [],
+      };
     case 'suv':
-      return [
-        [-hl + 0.08, bt],
-        [hl - 0.08, bt],
-        [hl - 0.02, bt + 0.32],
-        [hl - 0.06, belt + 0.02],
-        [hl - 0.88, belt + 0.04],
-        [hl - 1.12, roof],
-        [-hl + 0.1, roof],
-        [-hl + 0.04, belt],
-      ];
+      return {
+        lower: [
+          [-hl + 0.08, bt], [hl - 0.08, bt], [hl - 0.02, bt + 0.32],
+          [hl - 0.06, belt + 0.02], [hl - 0.88, belt + 0.04], [-hl + 0.04, belt + 0.04],
+        ],
+        glass: [[-hl + 0.08, belt + 0.01], [hl - 0.90, belt + 0.01], [hl - 1.12, roof - 0.02], [-hl + 0.12, roof - 0.02]],
+        roofZ: [-hl + 0.09, hl - 1.1],
+        pillars: [
+          { zB: hl - 0.90, zT: hl - 1.12, yB: belt + 0.01, yT: roof - 0.01, depth: 0.085, body: true },
+          { zB: 0.02, zT: -0.01, yB: belt + 0.01, yT: roof - 0.01, depth: 0.08, body: false },
+          { zB: -0.84, zT: -0.86, yB: belt + 0.01, yT: roof - 0.01, depth: 0.085, body: false },
+          { zB: -hl + 0.09, zT: -hl + 0.13, yB: belt + 0.01, yT: roof - 0.01, depth: 0.11, body: true },
+        ],
+      };
     case 'sport_sedan':
-      return [
-        [-hl + 0.12, bt],
-        [hl - 0.12, bt],
-        [hl - 0.02, bt + 0.2],
-        [hl - 0.14, belt - 0.03],
-        [hl - 1.0, belt + 0.03],
-        [0.2, roof],
-        [-0.78, roof - 0.02],
-        [-hl + 0.32, belt + 0.04],
-        [-hl + 0.05, bt + 0.18],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.1, bt], [hl - 0.02, bt + 0.2],
+          [hl - 0.12, belt - 0.02], [hl - 1.0, belt + 0.04], [-hl + 0.28, belt + 0.04],
+          [-hl + 0.05, bt + 0.18],
+        ],
+        glass: [[-hl + 0.34, belt], [hl - 1.02, belt], [0.22, roof - 0.02], [-0.8, roof - 0.02]],
+        roofZ: [-0.84, 0.24],
+        pillars: [
+          { zB: hl - 1.02, zT: 0.22, yB: belt + 0.01, yT: roof - 0.01, depth: 0.075, body: true },
+          { zB: -0.24, zT: -0.28, yB: belt + 0.01, yT: roof - 0.01, depth: 0.07, body: false },
+          { zB: -hl + 0.35, zT: -0.8, yB: belt + 0.01, yT: roof - 0.01, depth: 0.1, body: true },
+        ],
+      };
     case 'sedan':
-      return [
-        [-hl + 0.1, bt],
-        [hl - 0.1, bt],
-        [hl - 0.02, bt + 0.24],
-        [hl - 0.08, belt],
-        [hl - 0.92, belt + 0.02],
-        [0.52, roof],
-        [-0.86, roof],
-        [-hl + 0.62, belt + 0.02],
-        [-hl + 0.08, belt],
-        [-hl + 0.02, bt + 0.2],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.1, bt], [hl - 0.02, bt + 0.24],
+          [hl - 0.08, belt], [hl - 0.92, belt + 0.03], [-hl + 0.08, belt + 0.03],
+          [-hl + 0.02, bt + 0.2],
+        ],
+        glass: [[-hl + 0.6, belt], [hl - 0.94, belt], [0.5, roof - 0.02], [-0.88, roof - 0.02]],
+        roofZ: [-0.92, 0.52],
+        pillars: [
+          { zB: hl - 0.94, zT: 0.5, yB: belt + 0.01, yT: roof - 0.01, depth: 0.08, body: true },
+          { zB: -0.12, zT: -0.14, yB: belt + 0.01, yT: roof - 0.01, depth: 0.075, body: false },
+          { zB: -hl + 0.6, zT: -0.88, yB: belt + 0.01, yT: roof - 0.01, depth: 0.1, body: true },
+        ],
+      };
     case 'van':
-      return [
-        [-hl + 0.08, bt],
-        [hl - 0.08, bt],
-        [hl - 0.02, bt + 0.3],
-        [hl - 0.08, belt + 0.04],
-        [hl - 0.42, belt + 0.16],
-        [hl - 0.88, roof],
-        [-hl + 0.12, roof],
-        [-hl + 0.04, belt],
-      ];
+      return {
+        lower: [
+          [-hl + 0.08, bt], [hl - 0.08, bt], [hl - 0.02, bt + 0.3],
+          [hl - 0.08, belt + 0.04], [hl - 0.42, belt + 0.14], [-hl + 0.04, belt + 0.04],
+        ],
+        glass: [[-hl + 0.08, belt + 0.01], [hl - 0.44, belt + 0.06], [hl - 0.86, roof - 0.02], [-hl + 0.14, roof - 0.02]],
+        roofZ: [-hl + 0.11, hl - 0.84],
+        pillars: [
+          { zB: hl - 0.44, zT: hl - 0.86, yB: belt + 0.06, yT: roof - 0.01, depth: 0.085, body: true },
+          { zB: 0.42, zT: 0.38, yB: belt + 0.01, yT: roof - 0.01, depth: 0.08, body: false },
+          { zB: -0.66, zT: -0.68, yB: belt + 0.01, yT: roof - 0.01, depth: 0.085, body: false },
+          { zB: -hl + 0.09, zT: -hl + 0.15, yB: belt + 0.01, yT: roof - 0.01, depth: 0.11, body: true },
+        ],
+      };
     default:
-      return [
-        [-hl + 0.1, bt],
-        [hl - 0.1, bt],
-        [hl - 0.04, belt],
-        [hl - 0.85, belt + 0.04],
-        [0.2, roof],
-        [-0.8, roof],
-        [-hl + 0.1, belt],
-      ];
+      return {
+        lower: [
+          [-hl + 0.1, bt], [hl - 0.1, bt], [hl - 0.04, belt],
+          [-hl + 0.1, belt],
+        ],
+        glass: [[-hl + 0.16, belt], [hl - 0.85, belt], [0.2, roof - 0.02], [-0.8, roof - 0.02]],
+        roofZ: [-0.82, 0.22],
+        pillars: [
+          { zB: hl - 0.85, zT: 0.2, yB: belt, yT: roof - 0.01, depth: 0.08, body: true },
+          { zB: -hl + 0.16, zT: -0.8, yB: belt, yT: roof - 0.01, depth: 0.09, body: true },
+        ],
+      };
   }
 }
 
@@ -300,36 +354,7 @@ function addScaleModelDetails(root, chassisId, m, rideY, bodyMat, { openSidePlus
     }
   }
 
-  // Side glass window insets + A / B / C pillars (except convertible open cockpit)
-  if (!m.isConvertible) {
-    const winH = m.cabinHeight * 0.56;
-    const winL = m.cabinLength * 0.8;
-    for (const sx of [-1, 1]) {
-      if (openSidePlusX && sx === 1) continue;
-      const win = new THREE.Mesh(new RoundedBoxGeometry(0.04, winH, winL, 2, 0.015), glassMat);
-      win.position.set(sx * (hw - 0.03), belt + m.cabinHeight * 0.44, m.cabinOffsetZ);
-      root.add(win);
-
-      // B pillar divider
-      const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.055, winH + 0.02, 0.08), bodyMat);
-      bPillar.position.set(sx * (hw - 0.025), belt + m.cabinHeight * 0.44, m.cabinOffsetZ - 0.04);
-      root.add(bPillar);
-    }
-
-    // Sloped front windshield glass
-    const fGlassZ = m.cabinOffsetZ + m.cabinLength * 0.46;
-    const fGlass = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.82, m.cabinHeight * 0.78, 0.05), glassMat);
-    fGlass.position.set(0, belt + m.cabinHeight * 0.44, fGlassZ);
-    fGlass.rotation.x = chassisId === 'van' || chassisId === 'suv' ? -0.34 : -0.68;
-    root.add(fGlass);
-
-    // Sloped rear window glass
-    const rGlassZ = m.cabinOffsetZ - m.cabinLength * 0.46;
-    const rGlass = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.8, m.cabinHeight * 0.74, 0.05), glassMat);
-    rGlass.position.set(0, belt + m.cabinHeight * 0.44, rGlassZ);
-    rGlass.rotation.x = chassisId === 'van' || chassisId === 'suv' || chassisId === 'hatchback' ? 0.25 : 0.62;
-    root.add(rGlass);
-  }
+  // Windows, pillars, and roof cap are constructed explicitly per chassis / customer car for zero occlusion.
 
   // Multi-layered taillight housings
   for (const sx of [-1, 1]) {
@@ -519,10 +544,15 @@ function makePartMesh(meshKind, isRare) {
       break;
     }
     case 'caliper': {
-      const body = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.26, 0.18, 3, 0.03), redMat);
-      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.05), darkMetal);
-      pad.position.set(0.02, 0, 0);
-      g.add(body, pad);
+      const body = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.3, 0.22, 3, 0.03), redMat);
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.14, 0.05), darkMetal);
+      pad.position.set(0.015, 0, 0);
+      const decalMat = new THREE.MeshBasicMaterial({ map: createBrakeWarningTexture() });
+      const decal = new THREE.Mesh(new THREE.PlaneGeometry(0.21, 0.16), decalMat);
+      decal.rotation.y = Math.PI / 2;
+      decal.position.set(0.075, 0.01, 0);
+      decal.userData.isDecal = true;
+      g.add(body, pad, decal);
       break;
     }
     case 'muffler':
@@ -563,24 +593,49 @@ function makePartMesh(meshKind, isRare) {
       break;
     }
     case 'airbag': {
-      const pad = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.18, 0.1, 3, 0.03), new THREE.MeshStandardMaterial({ color: 0x292524, roughness: 0.6 }));
-      const badge = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.05, 0.02), redMat);
-      badge.position.z = 0.05;
-      g.add(pad, badge);
+      const pad = new THREE.Mesh(new RoundedBoxGeometry(0.28, 0.2, 0.11, 3, 0.03), new THREE.MeshStandardMaterial({ color: 0x262423, roughness: 0.62 }));
+      const srsMat = new THREE.MeshBasicMaterial({ map: createSrsTexture() });
+      const frontPlate = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.16), srsMat);
+      frontPlate.position.z = 0.06;
+      frontPlate.userData.isDecal = true;
+      const sidePlate = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.14), srsMat);
+      sidePlate.rotation.y = Math.PI / 2;
+      sidePlate.position.x = 0.144;
+      sidePlate.userData.isDecal = true;
+      g.add(pad, frontPlate, sidePlate);
       break;
     }
     case 'steering_shaft': {
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.42, 12), metalMat);
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.052, 0.44, 14), metalMat);
       shaft.rotation.x = Math.PI / 3;
-      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.08, 12), redMat);
-      g.add(shaft, collar);
+      const steerTex = createSteeringMarkTexture();
+      steerTex.wrapS = THREE.RepeatWrapping;
+      steerTex.repeat.set(2, 1);
+      const collarMat = new THREE.MeshStandardMaterial({ map: steerTex, roughness: 0.35, metalness: 0.35 });
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.092, 0.092, 0.11, 18), collarMat);
+      collar.rotation.x = Math.PI / 3;
+      collar.userData.isDecal = true;
+      const warnBand = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.012, 8, 18), redMat);
+      warnBand.rotation.x = Math.PI / 3 + Math.PI / 2;
+      warnBand.position.y = 0.04;
+      g.add(shaft, collar, warnBand);
       break;
     }
     case 'seatbelt': {
-      const buckle = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.18, 0.08, 2, 0.02), darkMetal);
-      const release = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.06, 0.04), redMat);
-      release.position.y = 0.07;
-      g.add(buckle, release);
+      const buckle = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.2, 0.1, 2, 0.02), darkMetal);
+      const tongue = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.025), metalMat);
+      tongue.position.y = 0.13;
+      const release = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.075, 0.045, 2, 0.01), redMat);
+      release.position.set(0, 0.06, 0.045);
+      const pressMat = new THREE.MeshBasicMaterial({ map: createPressButtonTexture() });
+      const pressFront = new THREE.Mesh(new THREE.PlaneGeometry(0.11, 0.07), pressMat);
+      pressFront.position.set(0, 0.06, 0.072);
+      pressFront.userData.isDecal = true;
+      const pressSide = new THREE.Mesh(new THREE.PlaneGeometry(0.1, 0.065), pressMat);
+      pressSide.rotation.y = Math.PI / 2;
+      pressSide.position.set(0.084, 0.04, 0);
+      pressSide.userData.isDecal = true;
+      g.add(buckle, tongue, release, pressFront, pressSide);
       break;
     }
     case 'floor_mat': {
@@ -684,16 +739,19 @@ export function buildStarterChassis3D(chassis, mods = null) {
   });
 
   const root = new THREE.Group();
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.46, metalness: 0.3 });
+  const glassMat = makeWindowGlassMaterial({ opacity: 0.96 });
+  const spec = getBodyAndGreenhouseSpecs(chassis.id, m, rideY);
 
-  // Sculpted beveled side-profile body
-  const profile = getBodyProfile(chassis.id, m, rideY);
-  const bodyGeo = createProfileGeometry(profile, m.width, { bevelThickness: 0.1, bevelSize: 0.08, bevelSegments: 3 });
+  // Sculpted beveled lower body shell
+  const bodyGeo = createProfileGeometry(spec.lower, m.width, { bevelThickness: 0.09, bevelSize: 0.05, bevelSegments: 3 });
   const bodyMesh = new THREE.Mesh(bodyGeo, bodyMat);
   bodyMesh.castShadow = true;
   bodyMesh.receiveShadow = true;
   root.add(bodyMesh);
 
   const cabinBaseY = rideY + m.bodyHeight;
+  const roofY = cabinBaseY + m.cabinHeight;
   if (m.isConvertible) {
     const tub = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.82, 0.14, m.cabinLength), new THREE.MeshStandardMaterial({ color: 0x3b2a20, roughness: 0.8 }));
     tub.position.set(0, cabinBaseY + 0.02, m.cabinOffsetZ);
@@ -706,14 +764,58 @@ export function buildStarterChassis3D(chassis, mods = null) {
       root.add(seatBack);
     }
 
-    const wsFrame = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.88, 0.4, 0.07, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0x1e2c36, roughness: 0.12, metalness: 0.55 }));
-    wsFrame.position.set(0, cabinBaseY + 0.22, m.cabinOffsetZ + m.cabinLength * 0.48);
-    wsFrame.rotation.x = -0.5;
-    root.add(wsFrame);
+    // Crisp tinted glass windshield + body-color A-pillars + top header bar
+    const wsZ = m.cabinOffsetZ + m.cabinLength * 0.48;
+    const wsGlass = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.78, 0.42, 0.04, 2, 0.015), glassMat);
+    wsGlass.position.set(0, cabinBaseY + 0.23, wsZ);
+    wsGlass.rotation.x = -0.52;
+    root.add(wsGlass);
+
+    for (const sx of [-1, 1]) {
+      addSlantedPillar(root, sx * m.width * 0.41, cabinBaseY + 0.04, wsZ + 0.1, cabinBaseY + 0.4, wsZ - 0.1, 0.055, 0.065, bodyMat);
+    }
+    const wsHeader = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.86, 0.055, 0.065, 2, 0.015), bodyMat);
+    wsHeader.position.set(0, cabinBaseY + 0.41, wsZ - 0.1);
+    root.add(wsHeader);
 
     const softTop = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.84, 0.18, 0.48, 3, 0.06), new THREE.MeshStandardMaterial({ color: 0x2d2f34, roughness: 0.82 }));
     softTop.position.set(0, cabinBaseY + 0.12, m.cabinOffsetZ - m.cabinLength * 0.52);
     root.add(softTop);
+  } else if (spec.glass) {
+    // Tapered glossy tinted glass greenhouse clearly narrower than lower shoulder
+    const glassW = m.width * 0.84;
+    const glassGeo = createProfileGeometry(spec.glass, glassW, { bevelThickness: 0.035, bevelSize: 0.02, bevelSegments: 2 });
+    const glassMesh = new THREE.Mesh(glassGeo, glassMat);
+    root.add(glassMesh);
+
+    // Body-color beveled roof cap sitting on top of the greenhouse
+    const [rBack, rFront] = spec.roofZ;
+    const roofLen = Math.max(0.4, rFront - rBack);
+    const roofCap = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.86, 0.085, roofLen + 0.08, 3, 0.035), bodyMat);
+    roofCap.position.set(0, roofY + 0.005, (rBack + rFront) * 0.5);
+    roofCap.castShadow = true;
+    roofCap.receiveShadow = true;
+    root.add(roofCap);
+
+    // Dark rubber beltline window sill trims + proud A / B / C / D pillars
+    const gRearB = spec.glass[0][0];
+    const gFrontB = spec.glass[1][0];
+    const sillLen = Math.max(0.6, gFrontB - gRearB);
+    for (const sx of [-1, 1]) {
+      const sill = new THREE.Mesh(new RoundedBoxGeometry(0.055, 0.038, sillLen, 1, 0.01), trimMat);
+      sill.position.set(sx * (glassW * 0.5 + 0.01), cabinBaseY + 0.02, (gRearB + gFrontB) * 0.5);
+      root.add(sill);
+
+      for (const p of spec.pillars) {
+        addSlantedPillar(
+          root,
+          sx * (glassW * 0.5 + 0.008),
+          p.yB, p.zB, p.yT, p.zT,
+          0.048, p.depth,
+          p.body ? bodyMat : trimMat,
+        );
+      }
+    }
   }
 
   addScaleModelDetails(root, chassis.id, m, rideY, bodyMat, {
@@ -782,8 +884,8 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
     clearcoat: 0.94,
     clearcoatRoughness: 0.1,
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0x242426, roughness: 0.55, metalness: 0.25 });
-  const glassMat = new THREE.MeshPhysicalMaterial({ color: 0x1e2c36, roughness: 0.08, metalness: 0.45, transparent: true, opacity: 0.72, clearcoat: 1 });
+  const trimMat = new THREE.MeshStandardMaterial({ color: 0x1d1e21, roughness: 0.48, metalness: 0.28 });
+  const glassMat = makeWindowGlassMaterial({ opacity: 0.72 });
   const interiorMat = new THREE.MeshStandardMaterial({ color: 0x4b382c, roughness: 0.82 });
 
   const fz = m.length * 0.5;
@@ -825,26 +927,54 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
   rod.rotation.x = 0.25;
   root.add(rod);
 
-  // Rounded cabin roof + pillars
+  // Rounded cabin roof + clear A/B/C pillars + crisp tinted glass
   const roofY = bodyTopY + m.cabinHeight;
-  const roof = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.86, 0.1, m.cabinLength * 0.92, 4, 0.045), paintMat);
+  const roof = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.86, 0.1, m.cabinLength * 0.9, 4, 0.042), paintMat);
   roof.position.set(0, roofY, m.cabinOffsetZ);
   roof.castShadow = true;
   root.add(roof);
 
-  const leftWin = new THREE.Mesh(new RoundedBoxGeometry(0.06, m.cabinHeight, m.cabinLength * 0.82, 2, 0.02), glassMat);
-  leftWin.position.set(-m.width * 0.41, bodyTopY + m.cabinHeight * 0.5, m.cabinOffsetZ);
+  const winFrontB = m.cabinOffsetZ + m.cabinLength * 0.52;
+  const winFrontT = m.cabinOffsetZ + m.cabinLength * 0.36;
+  const winRearB = m.cabinOffsetZ - m.cabinLength * 0.52;
+  const winRearT = m.cabinOffsetZ - m.cabinLength * 0.36;
+  const sideX = m.width * 0.42;
+
+  const leftWin = new THREE.Mesh(new RoundedBoxGeometry(0.045, m.cabinHeight - 0.06, m.cabinLength * 0.84, 2, 0.015), glassMat);
+  leftWin.position.set(-sideX, bodyTopY + m.cabinHeight * 0.5, m.cabinOffsetZ);
   root.add(leftWin);
 
-  // Sloped windshield & rear window
-  const ws = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.84, m.cabinHeight * 0.94, 0.05), glassMat);
-  ws.position.set(0, bodyTopY + m.cabinHeight * 0.46, m.cabinOffsetZ + m.cabinLength * 0.44);
-  ws.rotation.x = -0.52;
+  // Left side sill & A/B/C pillars
+  const leftSill = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.036, m.cabinLength * 0.94, 1, 0.01), trimMat);
+  leftSill.position.set(-sideX, bodyTopY + 0.03, m.cabinOffsetZ);
+  root.add(leftSill);
+  addSlantedPillar(root, -sideX, bodyTopY + 0.02, winFrontB, roofY - 0.01, winFrontT, 0.055, 0.075, paintMat);
+  addSlantedPillar(root, -sideX, bodyTopY + 0.02, m.cabinOffsetZ - 0.02, roofY - 0.01, m.cabinOffsetZ - 0.05, 0.055, 0.07, trimMat);
+  addSlantedPillar(root, -sideX, bodyTopY + 0.02, winRearB, roofY - 0.01, winRearT, 0.06, 0.1, paintMat);
+
+  // Right side (+X) has A & C pillars, leaving wide open doorway to inspect/tap cabin parts!
+  addSlantedPillar(root, sideX, bodyTopY + 0.02, winFrontB, roofY - 0.01, winFrontT, 0.055, 0.075, paintMat);
+  addSlantedPillar(root, sideX, bodyTopY + 0.02, winRearB, roofY - 0.01, winRearT, 0.06, 0.1, paintMat);
+
+  // Sloped windshield glass + header trim
+  const wsDy = roofY - bodyTopY;
+  const wsDz = winFrontB - winFrontT;
+  const wsLen = Math.hypot(wsDy, wsDz);
+  const ws = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.82, wsLen, 0.04), glassMat);
+  ws.position.set(0, (bodyTopY + roofY) * 0.5, (winFrontB + winFrontT) * 0.5);
+  ws.rotation.x = -Math.atan2(wsDz, wsDy);
   root.add(ws);
 
-  const rw = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.84, m.cabinHeight * 0.88, 0.05), glassMat);
-  rw.position.set(0, bodyTopY + m.cabinHeight * 0.44, m.cabinOffsetZ - m.cabinLength * 0.44);
-  rw.rotation.x = 0.42;
+  const wsHeader = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.85, 0.05, 0.06, 2, 0.015), trimMat);
+  wsHeader.position.set(0, roofY - 0.02, winFrontT);
+  root.add(wsHeader);
+
+  // Sloped rear window glass
+  const rwDz = winRearT - winRearB;
+  const rwLen = Math.hypot(wsDy, rwDz);
+  const rw = new THREE.Mesh(new THREE.BoxGeometry(m.width * 0.82, rwLen, 0.04), glassMat);
+  rw.position.set(0, (bodyTopY + roofY) * 0.5, (winRearB + winRearT) * 0.5);
+  rw.rotation.x = Math.atan2(rwDz, wsDy);
   root.add(rw);
 
   const dash = new THREE.Mesh(new RoundedBoxGeometry(m.width * 0.78, 0.24, 0.44, 3, 0.05), new THREE.MeshStandardMaterial({ color: 0x2c2724, roughness: 0.72 }));
@@ -865,7 +995,7 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
   steerWheel.rotation.x = -0.45;
   root.add(steerWheel);
 
-  // Outward swung (+X) driver door
+  // Outward swung (+X) driver door with upper window frame & glass pane
   const doorPivot = new THREE.Group();
   doorPivot.position.set(m.width * 0.5, bodyCenterY, m.cabinOffsetZ + 0.42);
   const doorPanel = new THREE.Mesh(
@@ -875,6 +1005,19 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
   doorPanel.position.set(0, 0, -0.46);
   doorPanel.castShadow = true;
   doorPivot.add(doorPanel);
+
+  // Upper glass & thin dark frame on swung-open door
+  const doorGlassH = m.cabinHeight * 0.72;
+  const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(0.025, doorGlassH, 0.74), glassMat);
+  doorGlass.position.set(0, m.bodyHeight * 0.44 + doorGlassH * 0.5, -0.47);
+  const doorTopRail = new THREE.Mesh(new RoundedBoxGeometry(0.05, 0.04, 0.82, 1, 0.01), trimMat);
+  doorTopRail.position.set(0, m.bodyHeight * 0.44 + doorGlassH + 0.01, -0.48);
+  const doorPostBack = new THREE.Mesh(new RoundedBoxGeometry(0.045, doorGlassH + 0.02, 0.045, 1, 0.01), trimMat);
+  doorPostBack.position.set(0, m.bodyHeight * 0.44 + doorGlassH * 0.5, -0.86);
+  const doorPostFront = new THREE.Mesh(new RoundedBoxGeometry(0.045, doorGlassH + 0.02, 0.045, 1, 0.01), trimMat);
+  doorPostFront.position.set(0, m.bodyHeight * 0.44 + doorGlassH * 0.5, -0.1);
+  doorPivot.add(doorGlass, doorTopRail, doorPostBack, doorPostFront);
+
   doorPivot.rotation.y = -1.08;
   root.add(doorPivot);
 
@@ -910,17 +1053,17 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
   frontWheelGroup.add(rotor);
   root.add(frontWheelGroup);
 
-  // ===== Stealable Parts =====
+  // ===== Stealable Parts (generous ~1.5x padded mobile touch colliders) =====
   const partEntries = [];
   const slotWorldOffsets = {
-    engine_bay: { pos: new THREE.Vector3(0.36, bodyTopY + 0.22, fz - 0.54), colSize: [0.54, 0.44, 0.5] },
-    front_badge: { pos: new THREE.Vector3(0, rideY + m.bodyHeight * 0.62, fz + 0.07), colSize: [0.46, 0.34, 0.28] },
-    headlight_l: { pos: new THREE.Vector3(-m.width * 0.36, rideY + m.bodyHeight * 0.62, fz + 0.06), colSize: [0.52, 0.38, 0.32] },
-    headlight_r: { pos: new THREE.Vector3(m.width * 0.36, rideY + m.bodyHeight * 0.62, fz + 0.06), colSize: [0.52, 0.38, 0.32] },
-    exhaust_pipe: { pos: new THREE.Vector3(wx + 0.04, rideY * 0.6, wz - 1.06), colSize: [0.56, 0.34, 0.52] },
-    dash_item: { pos: new THREE.Vector3(-0.08, bodyTopY + 0.34, m.cabinOffsetZ + m.cabinLength * 0.26), colSize: [0.46, 0.36, 0.38] },
-    cabin_safety: { pos: new THREE.Vector3(0.36, bodyTopY + 0.32, m.cabinOffsetZ + 0.12), colSize: [0.4, 0.4, 0.34] },
-    cabin_floor: { pos: new THREE.Vector3(0.14, bodyTopY + 0.02, m.cabinOffsetZ - 0.16), colSize: [0.46, 0.26, 0.46] },
+    engine_bay: { pos: new THREE.Vector3(0.36, bodyTopY + 0.22, fz - 0.54), colSize: [0.76, 0.62, 0.72] },
+    front_badge: { pos: new THREE.Vector3(0, rideY + m.bodyHeight * 0.62, fz + 0.07), colSize: [0.68, 0.5, 0.44] },
+    headlight_l: { pos: new THREE.Vector3(-m.width * 0.36, rideY + m.bodyHeight * 0.62, fz + 0.06), colSize: [0.74, 0.56, 0.48] },
+    headlight_r: { pos: new THREE.Vector3(m.width * 0.36, rideY + m.bodyHeight * 0.62, fz + 0.06), colSize: [0.74, 0.56, 0.48] },
+    exhaust_pipe: { pos: new THREE.Vector3(wx + 0.04, rideY * 0.6, wz - 1.06), colSize: [0.78, 0.52, 0.74] },
+    dash_item: { pos: new THREE.Vector3(-0.08, bodyTopY + 0.34, m.cabinOffsetZ + m.cabinLength * 0.26), colSize: [0.68, 0.54, 0.56] },
+    cabin_safety: { pos: new THREE.Vector3(0.36, bodyTopY + 0.32, m.cabinOffsetZ + 0.12), colSize: [0.62, 0.58, 0.52] },
+    cabin_floor: { pos: new THREE.Vector3(0.14, bodyTopY + 0.02, m.cabinOffsetZ - 0.16), colSize: [0.68, 0.42, 0.68] },
   };
 
   for (const slot of shiftParts) {
@@ -935,7 +1078,7 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
         const localPos = new THREE.Vector3(m.wheelWidth * 0.54, Math.cos(ang) * rBolt, Math.sin(ang) * rBolt);
         meshGroup.position.copy(localPos);
 
-        const collider = new THREE.Mesh(new THREE.SphereGeometry(0.115, 10, 10), new THREE.MeshBasicMaterial({ visible: false }));
+        const collider = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), new THREE.MeshBasicMaterial({ visible: false }));
         collider.position.copy(localPos);
         collider.userData = { kind: 'steal', partSlotIndex: slot.slotIndex, partId: slot.partId, lugnutIndex: i, viewZone: 'wheel' };
         frontWheelGroup.add(meshGroup, collider);
@@ -952,7 +1095,7 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
       const localPos = new THREE.Vector3(0.11, 0.14, 0.16);
       const meshGroup = makePartMesh(def.meshKind, false);
       meshGroup.position.copy(localPos);
-      const collider = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.34, 0.3), new THREE.MeshBasicMaterial({ visible: false }));
+      const collider = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.44), new THREE.MeshBasicMaterial({ visible: false }));
       collider.position.copy(localPos);
       collider.userData = { kind: 'steal', partSlotIndex: slot.slotIndex, partId: slot.partId, lugnutIndex: null, viewZone: 'wheel' };
       frontWheelGroup.add(meshGroup, collider);
@@ -1098,6 +1241,22 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
       });
   }
 
+  function getActiveStealEntries(viewZone) {
+    return partEntries
+      .filter((e) => !e.removed && e.viewZone === viewZone)
+      .map((e) => {
+        const pos = new THREE.Vector3();
+        e.meshGroup.getWorldPosition(pos);
+        pos.y += e.lugnutIndex !== null ? 0.01 : 0.14;
+        return {
+          slotIndex: e.slotIndex,
+          lugnutIndex: e.lugnutIndex,
+          isRare: e.isRare,
+          worldPos: pos,
+        };
+      });
+  }
+
   function setWheelWobble(enabled) {
     wheelWobble = Boolean(enabled);
     if (!wheelWobble) frontWheelGroup.rotation.set(0, 0, 0);
@@ -1204,6 +1363,7 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
     getPartWorldPos,
     getRepairWorldPos,
     getActiveRepairEntries,
+    getActiveStealEntries,
     setWheelWobble,
     update,
   };

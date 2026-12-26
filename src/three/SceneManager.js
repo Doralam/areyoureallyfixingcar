@@ -6,11 +6,11 @@ import { buildStarterChassis3D, buildCustomerCar3D } from './CarBuilder.js';
 import { buildCustomer3D } from './CustomerModel.js';
 import { buildFirstPersonHands } from './FirstPersonHands.js';
 
-// All 3 work-view presets keep the customer car in lower-center AND the 3D customer clearly visible in upper half!
+// All 3 work-view presets keep the customer car cleanly above the bottom dock AND the 3D customer visible in upper half!
 const CAMERA_PRESETS = {
-  front: { pos: new THREE.Vector3(0.55, 2.38, 5.45), target: new THREE.Vector3(-0.18, 1.08, 0.45) },
-  wheel: { pos: new THREE.Vector3(3.85, 1.72, 3.45), target: new THREE.Vector3(0.18, 0.92, 0.25) },
-  cabin: { pos: new THREE.Vector3(3.92, 2.38, 1.55), target: new THREE.Vector3(-0.22, 1.02, -0.22) },
+  front: { pos: new THREE.Vector3(0.58, 2.52, 5.88), target: new THREE.Vector3(-0.16, 0.96, 0.45) },
+  wheel: { pos: new THREE.Vector3(4.15, 1.86, 3.74), target: new THREE.Vector3(0.16, 0.84, 0.25) },
+  cabin: { pos: new THREE.Vector3(4.22, 2.52, 1.66), target: new THREE.Vector3(-0.2, 0.92, -0.22) },
 };
 
 const PLAY_CAR_OFFSET_Z = 0.45;
@@ -183,7 +183,7 @@ export function createSceneManager(canvas) {
     activeView = CAMERA_PRESETS[viewName] ? viewName : 'front';
     const preset = CAMERA_PRESETS[activeView];
     const scale = getAspectDistanceScale();
-    const scaledOffset = preset.pos.clone().sub(preset.target).multiplyScalar(scale * 0.96);
+    const scaledOffset = preset.pos.clone().sub(preset.target).multiplyScalar(scale * 1.02);
     camTargetLook.copy(preset.target);
     camTargetPos.copy(preset.target).add(scaledOffset);
     if (instant) {
@@ -268,7 +268,23 @@ export function createSceneManager(canvas) {
     });
   }
 
-  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false } = {}) {
+  function getActiveStealScreenMarkers() {
+    if (mode !== 'play' || !carController) return [];
+    const entries = carController.getActiveStealEntries(activeView);
+    return entries.map((e) => {
+      const pt = projectWorldToScreen(e.worldPos);
+      return {
+        slotIndex: e.slotIndex,
+        lugnutIndex: e.lugnutIndex,
+        isRare: e.isRare,
+        ...pt,
+      };
+    });
+  }
+
+  const rumbleLook = new THREE.Vector3();
+
+  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false, heavyHold = false } = {}) {
     if (showcaseGroup && showcasePop < 1) {
       showcasePop = Math.min(1, showcasePop + dt * 5.2);
       const s = 0.8 + Math.sin(showcasePop * Math.PI * 0.5) * 0.2;
@@ -286,7 +302,23 @@ export function createSceneManager(canvas) {
     } else if (mode === 'play') {
       camera.position.lerp(camTargetPos, Math.min(1, dt * 7.0));
       currentLook.lerp(camTargetLook, Math.min(1, dt * 7.8));
-      camera.lookAt(currentLook);
+      if (heavyHold) {
+        const amp = 0.016 + holdProgress * 0.022;
+        rumbleLook.set(
+          currentLook.x + Math.sin(elapsedSec * 41) * amp,
+          currentLook.y + Math.cos(elapsedSec * 35) * amp,
+          currentLook.z,
+        );
+        camera.lookAt(rumbleLook);
+        hands.group.position.set(
+          Math.sin(elapsedSec * 37) * 0.008,
+          Math.cos(elapsedSec * 43) * 0.008,
+          0,
+        );
+      } else {
+        camera.lookAt(currentLook);
+        hands.group.position.set(0, 0, 0);
+      }
 
       if (carController) {
         carController.setWheelWobble(wheelWobble);
@@ -342,6 +374,7 @@ export function createSceneManager(canvas) {
     getPartWorldPos: (si, li) => (carController ? carController.getPartWorldPos(si, li) : null),
     getRepairWorldPos: (ri) => (carController ? carController.getRepairWorldPos(ri) : null),
     getActiveRepairScreenMarkers,
+    getActiveStealScreenMarkers,
     detachPartWithPhysics,
     spawnHoldSpark,
     projectWorldToScreen,

@@ -1,7 +1,7 @@
 import { CABIN_FATAL_IDS } from './parts.js';
 
 // Stage 1: 4 representative customer cars (1 per prestige level Lv.1-Lv.4).
-// Dual-objective economics: honestFee is ALWAYS lower than operatingCost so honest-only work loses money!
+// Employee role ("車房打工仔"): baseWage is modest honest pay; stealing parts is side-hustle cash ("秘撈外快").
 export const CUSTOMER_CARS = [
   {
     id: 'jazz',
@@ -12,8 +12,7 @@ export const CUSTOMER_CARS = [
     paint: '#2E86C1',
     accentColor: '#F97316',
     plateText: 'MK 888',
-    honestFee: 150,
-    operatingCost: 300,
+    baseWage: 60,
     repairs: ['radiator_steam', 'oil_hose_leak'],
     tagline: '旺角街車王・佛系阿叔買餸車',
     loadout: {
@@ -35,8 +34,7 @@ export const CUSTOMER_CARS = [
     accentColor: '#1E1B18',
     plateText: 'HK 86',
     isPanda: true,
-    honestFee: 250,
-    operatingCost: 550,
+    baseWage: 80,
     repairs: ['battery_spark', 'blown_fuse_box'],
     tagline: '經典熊貓黑白・小心拓海紙杯！',
     loadout: {
@@ -57,8 +55,7 @@ export const CUSTOMER_CARS = [
     paint: '#9CA3AF',
     accentColor: '#DC2626',
     plateText: 'GT 35',
-    honestFee: 400,
-    operatingCost: 900,
+    baseWage: 100,
     repairs: ['radiator_steam', 'oil_hose_leak'],
     tagline: '東瀛戰神・富二代成日擰轉頭',
     loadout: {
@@ -80,8 +77,7 @@ export const CUSTOMER_CARS = [
     accentColor: '#FACC15',
     plateText: 'FA 24K',
     isExotic: true,
-    honestFee: 600,
-    operatingCost: 1400,
+    baseWage: 120,
     repairs: ['battery_spark', 'blown_fuse_box'],
     tagline: '頂級超跑・小心人肉 CCTV 假動作',
     loadout: {
@@ -127,6 +123,7 @@ export function buildShiftRepairs(customerCar) {
     repairIndex,
     taskId,
     fixed: false,
+    elapsedMs: 0,
   }));
 }
 
