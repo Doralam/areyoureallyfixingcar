@@ -1,10 +1,13 @@
 import { CHASSIS_LIST } from '../data/chassis.js';
 import { hasExistingSave } from '../utils/storage.js';
+import { canAffordAnyShopItem } from '../data/shop.js';
 import {
   getState,
   getActiveChassisMods,
   startFromTitle,
   setScreen,
+  openOverlayModal,
+  hasUnseenCodex,
   resetAllProgress,
   toggleMute,
 } from '../state.js';
@@ -24,6 +27,9 @@ export function mountTitleView(container, sceneManager) {
   root.className = 'screen-layer title-layer';
   let resetArmed = false;
 
+  const shopNotify = canAffordAnyShopItem(state.save);
+  const codexNotify = hasUnseenCodex(state.save);
+
   root.innerHTML = `
     <div class="title-top-row">
       ${
@@ -34,6 +40,12 @@ export function mountTitleView(container, sceneManager) {
             </div>`
           : ''
       }
+      <button type="button" class="chip-btn" id="title-shop-btn" aria-label="工具商店">
+        🛒${shopNotify ? '<span class="chip-dot is-notify"></span>' : ''}
+      </button>
+      <button type="button" class="chip-btn" id="title-codex-btn" aria-label="黑心圖鑑">
+        📖${codexNotify ? '<span class="chip-dot is-notify"></span>' : ''}
+      </button>
       <button type="button" class="chip-btn" id="title-mute-btn" aria-label="開關音效">
         ${state.save.settings.muted ? '🔇' : '🔊'}
       </button>
@@ -68,6 +80,8 @@ export function mountTitleView(container, sceneManager) {
   container.innerHTML = '';
   container.appendChild(root);
 
+  root.querySelector('#title-shop-btn').addEventListener('click', () => openOverlayModal('shop'));
+  root.querySelector('#title-codex-btn').addEventListener('click', () => openOverlayModal('codex'));
   root.querySelector('#title-mute-btn').addEventListener('click', () => toggleMute());
   root.querySelector('#title-start-btn').addEventListener('click', () => startFromTitle());
   root.querySelector('#title-garage-btn').addEventListener('click', () => setScreen('garage'));

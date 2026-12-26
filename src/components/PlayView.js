@@ -1,5 +1,6 @@
 import { soundManager } from '../audio/SoundManager.js';
 import { getPartDef, getRepairTaskDef } from '../data/parts.js';
+import { canAffordAnyShopItem, getDrillSpeedMult } from '../data/shop.js';
 import {
   getState,
   getPrestigeLevel,
@@ -9,8 +10,12 @@ import {
   toggleMute,
   setCameraView,
   getRemainingCountByView,
-  showToast,
   setScreen,
+  openOverlayModal,
+  hasUnseenCodex,
+  useLemonTea,
+  useFakeBadge,
+  isFrontBadgeStolen,
   startNewShift,
   isCustomerWatchingNow,
   isShiftPaused,
@@ -533,14 +538,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       (def.hiddenCategory === 'limit_lugnut' && slot.lugnutsRemoved >= 2) ||
       (def.hiddenCategory === 'limit_headlight' && removedHeadlights >= 1);
 
-    const drillBonus = 1 + (s.save.tools.drillLevel || 0) * 0.5;
+    const drillSpeed = getDrillSpeedMult(s.save.tools.drillLevel || 0);
     holdTarget = {
       kind: 'steal',
       slotIndex: hit.partSlotIndex,
       lugnutIndex: hit.lugnutIndex,
       def,
       elapsedMs: 0,
-      durationMs: Math.max(520, Math.round(def.holdMs / drillBonus)),
+      durationMs: Math.max(420, Math.round(def.holdMs / drillSpeed)),
       isHeavy,
       sparkCd: 70,
       screenX,
@@ -577,8 +582,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
           <div class="hud-pills-right">
             <button type="button" class="chip-btn" id="nav-garage-btn" title="我的車庫" aria-label="我的車庫">🔧</button>
-            <button type="button" class="chip-btn" id="nav-shop-btn" title="商店（第 2 階段）">🛒<span class="chip-dot">2</span></button>
-            <button type="button" class="chip-btn" id="nav-codex-btn" title="圖鑑（第 2 階段）">📖<span class="chip-dot">2</span></button>
+            <button type="button" class="chip-btn" id="nav-shop-btn" title="工具商店" aria-label="工具商店">🛒</button>
+            <button type="button" class="chip-btn" id="nav-codex-btn" title="黑心圖鑑" aria-label="黑心圖鑑">📖</button>
             <button type="button" class="chip-btn" id="hud-mute-btn" aria-label="開關音效">${s.save.settings.muted ? '🔇' : '🔊'}</button>
           </div>
         </div>
@@ -589,7 +594,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
         <div class="obj-bar">
           <div class="obj-pill is-repair-todo" id="obj-repair"></div>
-          <div class="obj-pill is-loss" id="obj-profit"></div>
+          <div class="obj-pill is-cash-side" id="obj-profit"></div>
         </div>
 
         <div class="customer-alert-wrap" id="customer-alert-wrap" style="display:none;">
@@ -618,6 +623,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
       <div class="bottom-area">
         <div class="thumb-action-row">
+          <div class="tool-quick-group">
+            <button type="button" class="tool-quick-btn" id="use-tea-btn">🧋 凍檸茶 ×0</button>
+            <button type="button" class="tool-quick-btn is-badge" id="use-badge-btn" style="display:none;">🖍️ 貼牌筆 ×0</button>
+          </div>
           <button type="button" class="repair-thumb-btn" id="repair-thumb-btn" style="display:none;">
             <span class="repair-thumb-fill" id="repair-thumb-fill"></span>
             <span class="repair-thumb-content">
@@ -662,12 +671,30 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       setScreen('garage');
     });
     root.querySelector('#nav-shop-btn').addEventListener('click', () => {
-      soundManager.playUiClick();
-      showToast('「工具商店（電批・凍檸茶・貼牌筆）」第 2 階段開放');
+      stopHolding();
+      openOverlayModal('shop');
     });
     root.querySelector('#nav-codex-btn').addEventListener('click', () => {
-      soundManager.playUiClick();
-      showToast('「黑心圖鑑＋15 款客車」第 2 階段開放');
+      stopHolding();
+      openOverlayModal('codex');
+    });
+
+    root.querySelector('#use-tea-btn').addEventListener('click', () => {
+      stopHolding();
+      const res = useLemonTea();
+      if (res.ok) {
+        spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.3, '🧋 請客飲凍檸茶 5s！', 'is-fixed');
+      }
+    });
+
+    root.querySelector('#use-badge-btn').addEventListener('click', () => {
+      stopHolding();
+      const res = useFakeBadge();
+      if (res.ok) {
+        const sNow = getState();
+        sceneManager.applyFakeBadge(sNow.save.customLogo && sNow.save.customLogo.dataUrl);
+        spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.44, '🖍️ 山寨車章印好！', 'is-rare');
+      }
     });
 
     root.querySelectorAll('.view-tab').forEach((tab) => {
@@ -709,7 +736,40 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     syncAlertUi(shift);
     syncViewTabs(shift);
     syncRepairThumbBtn(shift);
+    syncToolButtons(s);
     syncModal(shift);
+  }
+
+  function syncChipNotifyDot(btn, show) {
+    if (!btn) return;
+    let dot = btn.querySelector('.chip-dot');
+    if (show && !dot) {
+      dot = document.createElement('span');
+      dot.className = 'chip-dot is-notify';
+      btn.appendChild(dot);
+    } else if (!show && dot) {
+      dot.remove();
+    }
+  }
+
+  function syncToolButtons(s) {
+    const tools = s.save.tools || {};
+    const teaCount = tools.lemonTeaCount || 0;
+    const badgeCount = tools.fakeBadgeCount || 0;
+    const teaBtn = root.querySelector('#use-tea-btn');
+    if (teaBtn) {
+      teaBtn.textContent = `🧋 凍檸茶 ×${teaCount}`;
+      teaBtn.classList.toggle('is-empty', teaCount <= 0);
+    }
+    const badgeBtn = root.querySelector('#use-badge-btn');
+    if (badgeBtn) {
+      const showBadge = Boolean(s.shift && isFrontBadgeStolen(s.shift) && !s.shift.fakeBadgeApplied);
+      badgeBtn.style.display = showBadge ? 'inline-flex' : 'none';
+      badgeBtn.textContent = `🖍️ 貼牌筆 ×${badgeCount}`;
+      badgeBtn.classList.toggle('is-empty', badgeCount <= 0);
+    }
+    syncChipNotifyDot(root.querySelector('#nav-shop-btn'), canAffordAnyShopItem(s.save));
+    syncChipNotifyDot(root.querySelector('#nav-codex-btn'), hasUnseenCodex(s.save));
   }
 
   function syncRepairThumbBtn(shift) {
@@ -806,7 +866,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         banner.innerHTML = `<span class="alert-badge-icon">!</span><span>${aiState === 'fakeout_warning' ? '有人閃返嚟！' : '眉頭一皺・準備望過嚟！'}</span>`;
       } else if (aiState === 'away') {
         banner.className = 'alert-banner is-safe';
-        banner.textContent = '行開咗・趁機快拆！';
+        banner.textContent =
+          (shift.ai.teaDistractSec || 0) > 0
+            ? '🧋 凍檸茶嘆緊！放心拆 5s'
+            : '行開咗・趁機快拆！';
       }
     }
 
@@ -971,6 +1034,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     syncObjectives(s.shift);
     syncAlertUi(s.shift);
     syncViewTabs(s.shift);
+    syncToolButtons(s);
     syncModal(s.shift);
   }
 
@@ -978,7 +1042,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const s = getState();
     const shift = s.shift;
     if (s.screen !== 'play' || !shift) {
-      return { aiState: 'distracted', handPose: 'idle', holdProgress: 0, wheelWobble: false, heavyHold: false };
+      return { aiState: 'distracted', handPose: 'idle', holdProgress: 0, wheelWobble: false, heavyHold: false, drillLevel: 0, drinkingTea: false };
     }
 
     if (!isShiftPaused()) {
@@ -1108,6 +1172,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       holdProgress: holdTarget ? holdTarget.elapsedMs / holdTarget.durationMs : 0,
       wheelWobble: Boolean(lugSlot && lugSlot.lugnutsRemoved >= 2),
       heavyHold: Boolean(holdTarget && holdTarget.isHeavy),
+      drillLevel: s.save.tools.drillLevel || 0,
+      drinkingTea: Boolean((shift.ai.teaDistractSec || 0) > 0),
     };
   }
 

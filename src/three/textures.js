@@ -306,3 +306,66 @@ export function createPressButtonTexture() {
   ctx.fillText('PRESS', 96, 65);
   return finalizeTexture(c);
 }
+
+export function createFakeBadgeTexture(customDataUrl = null) {
+  const c = makeCanvas(256, 160);
+  const ctx = c.getContext('2d');
+
+  // Silver foil sticker backing + hand-drawn goofy marker smiley
+  ctx.fillStyle = '#FEF9C3';
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.strokeStyle = '#1C1917';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 240, 144);
+
+  // Inner scribbled circle
+  ctx.strokeStyle = '#2563EB';
+  ctx.lineWidth = 8;
+  ctx.beginPath();
+  ctx.ellipse(128, 78, 54, 48, -0.06, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Goofy ^ ▽ ^ face
+  ctx.strokeStyle = '#1C1917';
+  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(96, 68);
+  ctx.lineTo(106, 56);
+  ctx.lineTo(116, 68);
+  ctx.moveTo(140, 68);
+  ctx.lineTo(150, 56);
+  ctx.lineTo(160, 68);
+  ctx.stroke();
+
+  ctx.fillStyle = '#DC2626';
+  ctx.beginPath();
+  ctx.moveTo(110, 86);
+  ctx.lineTo(146, 86);
+  ctx.lineTo(128, 108);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.fillStyle = '#1C1917';
+  ctx.font = '900 22px ui-monospace, Menlo, monospace';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PRO☆DIY', 128, 134);
+
+  const tex = finalizeTexture(c);
+  if (customDataUrl && typeof Image !== 'undefined') {
+    const img = new Image();
+    img.onload = () => {
+      ctx.fillStyle = '#F8FAFC';
+      ctx.fillRect(0, 0, 256, 160);
+      ctx.strokeStyle = '#CA8A04';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(8, 8, 240, 144);
+      ctx.drawImage(img, 58, 14, 140, 132);
+      tex.needsUpdate = true;
+    };
+    img.src = customDataUrl;
+  }
+  return tex;
+}

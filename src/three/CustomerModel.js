@@ -78,6 +78,35 @@ export function buildCustomer3D(customerDef) {
     rightArm.rotation.set(0, 0, -Math.PI * 0.45);
   }
   armsGroup.add(propGroup);
+
+  // Hong Kong Iced Lemon Tea cup (shown when player uses 凍檸茶)
+  const teaCupGroup = new THREE.Group();
+  teaCupGroup.position.set(0.12, -0.02, 0.34);
+  const cupBody = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.088, 0.068, 0.24, 14),
+    new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.22, transparent: true, opacity: 0.88 }),
+  );
+  const cupRim = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.095, 0.095, 0.024, 14),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }),
+  );
+  cupRim.position.y = 0.125;
+  const lemon = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.055, 0.055, 0.014, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.4 }),
+  );
+  lemon.position.set(-0.02, 0.06, 0.025);
+  lemon.rotation.set(0.8, 0.4, 0.2);
+  const straw = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.011, 0.011, 0.22, 8),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }),
+  );
+  straw.position.set(0.025, 0.19, 0.01);
+  straw.rotation.z = -0.18;
+  teaCupGroup.add(cupBody, cupRim, lemon, straw);
+  teaCupGroup.visible = false;
+  armsGroup.add(teaCupGroup);
+
   root.add(armsGroup);
 
   // Expressive enlarged head pivot
@@ -159,7 +188,7 @@ export function buildCustomer3D(customerDef) {
   let pupilOffsetY = -0.015;
   let mouthScaleX = 1;
 
-  function update(dt, elapsedSec, aiState, cameraPos) {
+  function update(dt, elapsedSec, aiState, cameraPos, { drinkingTea = false } = {}) {
     const isCctv = customerDef.id === 'cctv';
     targetPos.copy(posBase);
 
@@ -168,7 +197,24 @@ export function buildCustomer3D(customerDef) {
       ? Math.atan2(cameraPos.x - currentPos.x, cameraPos.z - currentPos.z)
       : 0.35;
 
-    if (aiState === 'away') {
+    propGroup.visible = !drinkingTea;
+    teaCupGroup.visible = drinkingTea;
+
+    if (drinkingTea) {
+      targetPos.set(-2.55, 0, -2.05);
+      targetRotY = -Math.PI * 0.35;
+      targetHeadPitch = -0.14 + Math.sin(elapsedSec * 5.2) * 0.08;
+      targetHeadYaw = 0;
+      targetArmPitch = -0.45 + Math.sin(elapsedSec * 5.2) * 0.14;
+      lBrowY = 0.142;
+      rBrowY = 0.142;
+      lBrowRotZ = -0.06;
+      rBrowRotZ = 0.06;
+      pupilOffsetX = 0;
+      pupilOffsetY = 0.008;
+      mouthScaleX = 0.6;
+      teaCupGroup.position.y = -0.02 + Math.sin(elapsedSec * 5.2) * 0.06;
+    } else if (aiState === 'away') {
       targetPos.copy(posAway);
       targetRotY = -Math.PI * 0.55;
       targetHeadPitch = 0.05;
@@ -228,8 +274,8 @@ export function buildCustomer3D(customerDef) {
     const posLerp = Math.min(1, dt * (isCctv && aiState === 'fakeout_peek' ? 12 : 6.2));
     currentPos.lerp(targetPos, posLerp);
     root.position.copy(currentPos);
-    const bounceRate = aiState === 'warning' || aiState === 'fakeout_warning' ? 16 : 2.6;
-    root.position.y = Math.sin(elapsedSec * bounceRate) * (aiState === 'warning' || aiState === 'fakeout_warning' ? 0.04 : 0.02);
+    const bounceRate = !drinkingTea && (aiState === 'warning' || aiState === 'fakeout_warning') ? 16 : 2.6;
+    root.position.y = Math.sin(elapsedSec * bounceRate) * (!drinkingTea && (aiState === 'warning' || aiState === 'fakeout_warning') ? 0.04 : 0.02);
 
     let diff = targetRotY - root.rotation.y;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -239,7 +285,7 @@ export function buildCustomer3D(customerDef) {
     const f = Math.min(1, dt * 11);
     headPivot.rotation.x += (targetHeadPitch - headPivot.rotation.x) * f;
     headPivot.rotation.y += (targetHeadYaw - headPivot.rotation.y) * f;
-    if (v.propType !== 'cctv') {
+    if (v.propType !== 'cctv' || drinkingTea) {
       armsGroup.rotation.x += (targetArmPitch - armsGroup.rotation.x) * Math.min(1, dt * 8);
     }
 

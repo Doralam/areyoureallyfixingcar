@@ -284,7 +284,7 @@ export function createSceneManager(canvas) {
 
   const rumbleLook = new THREE.Vector3();
 
-  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false, heavyHold = false } = {}) {
+  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false, heavyHold = false, drillLevel = 0, drinkingTea = false } = {}) {
     if (showcaseGroup && showcasePop < 1) {
       showcasePop = Math.min(1, showcasePop + dt * 5.2);
       const s = 0.8 + Math.sin(showcasePop * Math.PI * 0.5) * 0.2;
@@ -325,9 +325,9 @@ export function createSceneManager(canvas) {
         carController.update(dt, elapsedSec);
       }
       if (customerController) {
-        customerController.update(dt, elapsedSec, aiState, camera.position);
+        customerController.update(dt, elapsedSec, aiState, camera.position, { drinkingTea });
       }
-      hands.update(dt, elapsedSec, handPose, holdProgress);
+      hands.update(dt, elapsedSec, handPose, holdProgress, { drillLevel });
     }
 
     // Dynamic cutaway walls hide cleanly behind camera in all modes
@@ -362,6 +362,17 @@ export function createSceneManager(canvas) {
     renderer.render(scene, camera);
   }
 
+  function applyFakeBadge(customDataUrl = null) {
+    if (!carController || typeof carController.applyFakeBadge !== 'function') return null;
+    const pos = carController.applyFakeBadge(customDataUrl);
+    if (pos) {
+      for (let i = 0; i < 6; i += 1) {
+        spawnHoldSpark(pos, false);
+      }
+    }
+    return pos;
+  }
+
   return {
     setMode,
     setShowcaseChassis,
@@ -371,6 +382,7 @@ export function createSceneManager(canvas) {
     setPartHolding: (si, li, held) => carController && carController.setPartHolding(si, li, held),
     setRepairHolding: (ri, held) => carController && carController.setRepairHolding(ri, held),
     spawnRepairBurst,
+    applyFakeBadge,
     getPartWorldPos: (si, li) => (carController ? carController.getPartWorldPos(si, li) : null),
     getRepairWorldPos: (ri) => (carController ? carController.getRepairWorldPos(ri) : null),
     getActiveRepairScreenMarkers,

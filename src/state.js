@@ -2,14 +2,21 @@ import { loadSave, saveData, resetSave } from './utils/storage.js';
 import { soundManager } from './audio/SoundManager.js';
 import { getChassis } from './data/chassis.js';
 import { getModItem } from './data/mods.js';
-import { getPartDef, getRepairTaskDef, GENERIC_REVIEWS } from './data/parts.js';
+import { getPartDef, getRepairTaskDef, GENERIC_REVIEWS, FAKE_BADGE_REVIEWS } from './data/parts.js';
 import { getCustomerDef, randomBetween, pickRandom } from './data/customers.js';
 import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts, buildShiftRepairs } from './data/customerCars.js';
+import {
+  SHOP_CONSUMABLES,
+  getNextDrillTier,
+  getShopPrice,
+  getLemonTeaCap,
+  getFakeBadgeCap,
+} from './data/shop.js';
 
 export function getPrestigeLevel(reputation = 0, totalVictims = 0) {
-  if (reputation >= 650 || totalVictims >= 9) return 4;
-  if (reputation >= 320 || totalVictims >= 5) return 3;
-  if (reputation >= 120 || totalVictims >= 2) return 2;
+  if (reputation >= 850 || totalVictims >= 12) return 4;
+  if (reputation >= 420 || totalVictims >= 7) return 3;
+  if (reputation >= 140 || totalVictims >= 3) return 2;
   return 1;
 }
 
@@ -21,6 +28,7 @@ soundManager.setMuted(Boolean(initialSave.settings.muted));
 const state = {
   save: initialSave,
   screen: 'title', // 'title' | 'select_chassis' | 'garage' | 'play'
+  overlayModal: null, // null | 'shop' | 'codex'
   toast: null,
   shift: null,
 };
@@ -187,8 +195,39 @@ export function toggleMute() {
   emit();
 }
 
+export function hasUnseenCodex(save = state.save) {
+  if (!save || !save.codex) return false;
+  return Object.values(save.codex).some((entry) => Boolean(entry && entry.unseen));
+}
+
+export function openOverlayModal(type) {
+  soundManager.unlock();
+  soundManager.stopDismantle();
+  soundManager.playUiClick();
+  if (type === 'codex' && state.save.codex) {
+    let changed = false;
+    for (const entry of Object.values(state.save.codex)) {
+      if (entry && entry.unseen) {
+        entry.unseen = false;
+        changed = true;
+      }
+    }
+    if (changed) persist();
+  }
+  state.overlayModal = type === 'shop' || type === 'codex' ? type : null;
+  emit();
+}
+
+export function closeOverlayModal() {
+  if (!state.overlayModal) return;
+  soundManager.playUiClick();
+  state.overlayModal = null;
+  emit();
+}
+
 export function setScreen(screen) {
   soundManager.stopDismantle();
+  state.overlayModal = null;
   if (screen === 'garage') {
     ensureStarterInitialized();
   }
@@ -296,10 +335,15 @@ export function resetAllProgress() {
 }
 
 function recordCodex(partId, { removed = false, crash = false } = {}) {
-  const current = state.save.codex[partId] || { removedCount: 0, causedCrash: false };
+  const prev = state.save.codex[partId];
+  const wasDiscovered = Boolean(prev && (prev.removedCount > 0 || prev.causedCrash));
+  const nextRemoved = (prev ? prev.removedCount : 0) + (removed ? 1 : 0);
+  const nextCrash = Boolean(prev && prev.causedCrash) || crash;
+  const nowDiscovered = nextRemoved > 0 || nextCrash;
   state.save.codex[partId] = {
-    removedCount: current.removedCount + (removed ? 1 : 0),
-    causedCrash: current.causedCrash || crash,
+    removedCount: nextRemoved,
+    causedCrash: nextCrash,
+    unseen: Boolean(prev && prev.unseen) || (!wasDiscovered && nowDiscovered),
   };
 }
 
@@ -313,14 +357,133 @@ function computeRepPenalty(basePenalty) {
     : basePenalty;
 }
 
+export function buyDrillUpgrade() {
+  soundManager.unlock();
+  const level = state.save.tools.drillLevel || 0;
+  const nextTier = getNextDrillTier(level);
+  if (!nextTier) {
+    showToast('無聲電批已經升到滿級啦！');
+    return { ok: false, reason: 'max' };
+  }
+  const price = getShopPrice(nextTier.price, state.save.activeChassisId);
+  if (state.save.cash < price) {
+    soundManager.playUiClick();
+    showToast(`唔夠現金！仲爭 $${(price - state.save.cash).toLocaleString()}`);
+    return { ok: false, reason: 'cash' };
+  }
+  state.save.cash -= price;
+  state.save.tools.drillLevel = nextTier.level;
+  soundManager.playModInstall();
+  showToast(`已升級「${nextTier.name}」！拆件飛快！`);
+  persist();
+  emit();
+  return { ok: true, level: nextTier.level };
+}
+
+export function buyConsumable(itemId) {
+  soundManager.unlock();
+  const def = SHOP_CONSUMABLES[itemId];
+  if (!def) return { ok: false, reason: 'missing' };
+
+  const countKey = itemId === 'lemon_tea' ? 'lemonTeaCount' : 'fakeBadgeCount';
+  const cap = itemId === 'lemon_tea' ? getLemonTeaCap(state.save.activeChassisId) : getFakeBadgeCap();
+  const current = state.save.tools[countKey] || 0;
+  if (current >= cap) {
+    soundManager.playUiClick();
+    showToast(`已達攜帶上限 (${cap}/${cap})！`);
+    return { ok: false, reason: 'cap' };
+  }
+  const price = getShopPrice(def.price, state.save.activeChassisId);
+  if (state.save.cash < price) {
+    soundManager.playUiClick();
+    showToast(`唔夠現金！仲爭 $${(price - state.save.cash).toLocaleString()}`);
+    return { ok: false, reason: 'cash' };
+  }
+  state.save.cash -= price;
+  state.save.tools[countKey] = current + 1;
+  soundManager.playPartSuccess(false);
+  showToast(`買入「${def.name}」（持有 ${current + 1}/${cap}）`);
+  persist();
+  emit();
+  return { ok: true, count: current + 1 };
+}
+
+export function isFrontBadgeStolen(shift = state.shift) {
+  if (!shift || !Array.isArray(shift.parts)) return false;
+  return shift.parts.some((slot) => {
+    if (!slot.removed) return false;
+    const def = getPartDef(slot.partId);
+    return Boolean(def && def.slotKey === 'front_badge');
+  });
+}
+
+export function useLemonTea() {
+  const shift = state.shift;
+  if (!shift || isShiftPaused()) return { ok: false };
+  const count = state.save.tools.lemonTeaCount || 0;
+  if (count <= 0) {
+    soundManager.playUiClick();
+    showToast('冇凍檸茶啦！去🛒商店買支先');
+    return { ok: false, reason: 'empty' };
+  }
+  soundManager.unlock();
+  state.save.tools.lemonTeaCount = count - 1;
+  shift.ai.state = 'away';
+  shift.ai.stateTimer = 5.0;
+  shift.ai.teaDistractSec = 5.0;
+  shift.ai.fakeoutUsed = true;
+  shift.ai.bubbleText = '嘩！凍檸茶少甜！我去旁邊嘆返杯先～';
+  soundManager.playLemonTea();
+  persist();
+  emit();
+  return { ok: true };
+}
+
+export function useFakeBadge() {
+  const shift = state.shift;
+  if (!shift || isShiftPaused()) return { ok: false };
+  if (shift.fakeBadgeApplied) {
+    showToast('呢架車已經貼咗山寨車章啦！');
+    return { ok: false, reason: 'applied' };
+  }
+  if (!isFrontBadgeStolen(shift)) {
+    showToast('要偷咗車頭章先可以用貼牌筆頂替！');
+    return { ok: false, reason: 'no_badge' };
+  }
+  const count = state.save.tools.fakeBadgeCount || 0;
+  if (count <= 0) {
+    soundManager.playUiClick();
+    showToast('冇山寨貼牌筆啦！去🛒商店補貨');
+    return { ok: false, reason: 'empty' };
+  }
+  soundManager.unlock();
+  state.save.tools.fakeBadgeCount = count - 1;
+  shift.fakeBadgeApplied = true;
+  soundManager.playFakeBadgeStamp();
+  persist();
+  emit();
+  return { ok: true };
+}
+
 export function startNewShift({ silent = false } = {}) {
   soundManager.stopDismantle();
+  state.overlayModal = null;
   const prestigeLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   const car = pickCustomerCar(prestigeLevel, state.save.activeChassisId);
   const customer = getCustomerDef(car.defaultCustomer);
   const parts = buildShiftParts(car);
   const repairs = buildShiftRepairs(car);
   const startsWatching = Boolean(customer.startsWatching);
+
+  if (!state.save.seenCars || typeof state.save.seenCars !== 'object') {
+    state.save.seenCars = {};
+  }
+  const prevSeen = state.save.seenCars[car.id] || { seenCount: 0, servicedCount: 0 };
+  state.save.seenCars[car.id] = {
+    seenCount: (prevSeen.seenCount || 0) + 1,
+    servicedCount: prevSeen.servicedCount || 0,
+  };
+  persist();
 
   const initialAiState = startsWatching ? 'watching' : 'distracted';
   const initialTimer = startsWatching
@@ -338,12 +501,14 @@ export function startNewShift({ silent = false } = {}) {
     maxTime: customer.shiftSeconds,
     baseWage: car.baseWage,
     stolenCash: 0,
+    fakeBadgeApplied: false,
     repairs,
     parts,
     removedPartIds: [],
     ai: {
       state: initialAiState,
       stateTimer: initialTimer,
+      teaDistractSec: 0,
       bubbleText: initialBubble,
       fakeoutUsed: false,
     },
@@ -379,15 +544,18 @@ export function isCustomerWatchingNow(shift = state.shift) {
 }
 
 export function isShiftPaused() {
-  return !state.shift || Boolean(state.shift.modal) || state.shift.finished;
+  return !state.shift || Boolean(state.shift.modal) || Boolean(state.overlayModal) || state.shift.finished;
 }
 
 export function tickCustomerAi(dtSec) {
   const shift = state.shift;
-  if (!shift || shift.modal || shift.finished) return { stateChanged: false, cue: null };
+  if (!shift || shift.modal || state.overlayModal || shift.finished) return { stateChanged: false, cue: null };
 
   const ai = shift.ai;
   const c = shift.customer;
+  if ((ai.teaDistractSec || 0) > 0) {
+    ai.teaDistractSec = Math.max(0, ai.teaDistractSec - dtSec);
+  }
   const grace = computeGraceBonus();
   ai.stateTimer -= dtSec;
   if (ai.stateTimer > 0) return { stateChanged: false, cue: null };
@@ -634,8 +802,12 @@ export function resolveHandover({ timedOut = false } = {}) {
       return d && d.isObvious && p.removed;
     });
     for (const slot of obviousRemoved) {
-      if (Math.random() < spotChance) {
-        const d = getPartDef(slot.partId);
+      const d = getPartDef(slot.partId);
+      const effectiveChance =
+        d && d.slotKey === 'front_badge' && shift.fakeBadgeApplied
+          ? spotChance * 0.12
+          : spotChance;
+      if (Math.random() < effectiveChance) {
         soundManager.playCaughtBuzzer();
         const forfeited = shift.stolenCash;
         const repPenalty = computeRepPenalty(20);
@@ -694,6 +866,16 @@ export function decideRarePart(choice) {
     if (!state.save.inventoryRareParts.includes(part.id)) {
       state.save.inventoryRareParts.push(part.id);
     }
+    if (part.unlocksMod && part.unlocksMod.category && part.unlocksMod.id) {
+      const { category, id } = part.unlocksMod;
+      if (!Array.isArray(state.save.unlockedMods[category])) {
+        state.save.unlockedMods[category] = ['stock'];
+      }
+      if (!state.save.unlockedMods[category].includes(id)) {
+        state.save.unlockedMods[category].push(id);
+        showToast(`已解鎖車庫改裝件：「${part.name}」！`);
+      }
+    }
     shift.rareDecisions.push({ part, choice: 'keep' });
   } else {
     soundManager.playPartSuccess(true);
@@ -735,6 +917,14 @@ function finalizeSafeReview() {
   if (finalDelta > state.save.stats.bestShiftEarnings) {
     state.save.stats.bestShiftEarnings = finalDelta;
   }
+  if (!state.save.seenCars || typeof state.save.seenCars !== 'object') {
+    state.save.seenCars = {};
+  }
+  const prevSeen = state.save.seenCars[shift.car.id] || { seenCount: 1, servicedCount: 0 };
+  state.save.seenCars[shift.car.id] = {
+    seenCount: Math.max(1, prevSeen.seenCount || 1),
+    servicedCount: (prevSeen.servicedCount || 0) + 1,
+  };
   const newLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   persist();
 
@@ -743,6 +933,9 @@ function finalizeSafeReview() {
   if (stolenCash === 0) {
     stars = 5;
     reviewText = `師傅好老實一粒螺絲都唔偷，不過靠嗰 $${baseWage} 基本人工，儲到下世紀先夠錢改車呀！`;
+  } else if (shift.fakeBadgeApplied && (shift.customer.id === 'uncle' || Math.random() < 0.55)) {
+    stars = shift.customer.id === 'uncle' ? 5 : 4;
+    reviewText = pickRandom(FAKE_BADGE_REVIEWS);
   } else {
     const withLines = uniqueRemoved
       .map((id) => getPartDef(id))

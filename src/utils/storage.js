@@ -27,6 +27,7 @@ export function createDefaultSave() {
       fakeBadgeCount: 0,
     },
     codex: {},
+    seenCars: {},
     inventoryRareParts: [],
     stats: {
       totalVictims: 0,
@@ -68,6 +69,7 @@ function mergeWithDefaults(raw) {
       ...(raw.tools && typeof raw.tools === 'object' ? raw.tools : {}),
     },
     codex: raw.codex && typeof raw.codex === 'object' ? raw.codex : {},
+    seenCars: raw.seenCars && typeof raw.seenCars === 'object' ? raw.seenCars : {},
     inventoryRareParts: Array.isArray(raw.inventoryRareParts) ? raw.inventoryRareParts : [],
     stats: {
       ...defaults.stats,

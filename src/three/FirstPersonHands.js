@@ -36,7 +36,7 @@ export function buildFirstPersonHands() {
   leftHand.add(cloth);
   root.add(leftHand);
 
-  // Right hand + steel ratchet wrench
+  // Right hand + steel ratchet wrench / cordless silent power drill
   const rightHand = makeArm(1);
   const wrench = new THREE.Group();
   wrench.position.set(-0.02, 0.03, -0.12);
@@ -52,6 +52,35 @@ export function buildFirstPersonHands() {
   wrench.add(handle, grip, head);
   wrench.visible = false;
   rightHand.add(wrench);
+
+  const drillGroup = new THREE.Group();
+  drillGroup.position.set(-0.02, 0.05, -0.12);
+  const drillBody = new THREE.Mesh(
+    new RoundedBoxGeometry(0.075, 0.085, 0.19, 3, 0.022),
+    new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.34, metalness: 0.25 }),
+  );
+  drillBody.position.set(0, 0.035, -0.04);
+  const drillGrip = new THREE.Mesh(
+    new RoundedBoxGeometry(0.048, 0.12, 0.06, 2, 0.016),
+    new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.72 }),
+  );
+  drillGrip.position.set(0, -0.04, 0.02);
+  drillGrip.rotation.x = 0.22;
+  const drillBattery = new THREE.Mesh(
+    new RoundedBoxGeometry(0.072, 0.048, 0.095, 2, 0.012),
+    new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55 }),
+  );
+  drillBattery.position.set(0, -0.1, 0.04);
+  const drillChuck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 0.055, 10), steelMat);
+  drillChuck.rotation.x = Math.PI / 2;
+  drillChuck.position.set(0, 0.035, -0.16);
+  const drillBit = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.12, 6), steelMat);
+  drillBit.rotation.x = Math.PI / 2;
+  drillBit.position.set(0, 0.035, -0.24);
+  drillGroup.add(drillBody, drillGrip, drillBattery, drillChuck, drillBit);
+  drillGroup.visible = false;
+  rightHand.add(drillGroup);
+
   root.add(rightHand);
 
   const lPos = new THREE.Vector3(-0.36, -0.46, -0.58);
@@ -62,19 +91,32 @@ export function buildFirstPersonHands() {
   leftHand.position.copy(lPos);
   rightHand.position.copy(rPos);
 
-  function update(dt, elapsedSec, pose = 'idle', progress01 = 0) {
+  function update(dt, elapsedSec, pose = 'idle', progress01 = 0, { drillLevel = 0 } = {}) {
     if (pose === 'working' || pose === 'repairing') {
+      const useDrill = pose === 'working' && drillLevel > 0;
       cloth.visible = false;
-      wrench.visible = true;
-      const speed = pose === 'repairing' ? 8 : 10 + progress01 * 18;
-      lTarget.set(-0.34, -0.42, -0.58);
-      rTarget.set(0.22 + Math.sin(elapsedSec * speed) * 0.022, -0.3 + Math.cos(elapsedSec * speed) * 0.018, -0.56);
-      rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.28;
-      rightHand.rotation.x = 0.18;
+      wrench.visible = !useDrill;
+      drillGroup.visible = useDrill;
+
+      if (useDrill) {
+        const vib = 0.009 + progress01 * 0.01;
+        lTarget.set(-0.34, -0.42, -0.58);
+        rTarget.set(0.21 + Math.sin(elapsedSec * 38) * vib, -0.29 + Math.cos(elapsedSec * 42) * vib, -0.55);
+        rightHand.rotation.set(0.12, 0.05, Math.sin(elapsedSec * 30) * 0.04);
+        drillBit.rotation.y += dt * (28 + drillLevel * 12);
+        drillChuck.rotation.y += dt * (20 + drillLevel * 10);
+      } else {
+        const speed = pose === 'repairing' ? 8 : 10 + progress01 * 18;
+        lTarget.set(-0.34, -0.42, -0.58);
+        rTarget.set(0.22 + Math.sin(elapsedSec * speed) * 0.022, -0.3 + Math.cos(elapsedSec * speed) * 0.018, -0.56);
+        rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.28;
+        rightHand.rotation.x = 0.18;
+      }
       leftHand.rotation.set(0.15, -0.2, -0.2);
     } else if (pose === 'caught') {
       cloth.visible = true;
       wrench.visible = false;
+      drillGroup.visible = false;
       lTarget.set(-0.28, -0.06 + Math.sin(elapsedSec * 24) * 0.02, -0.54);
       rTarget.set(0.28, -0.06 + Math.cos(elapsedSec * 24) * 0.02, -0.54);
       leftHand.rotation.set(-0.55, 0.2, 0.35);
@@ -83,6 +125,7 @@ export function buildFirstPersonHands() {
       // Low unobtrusive idle cloth-wiping tucked at bottom corners
       cloth.visible = true;
       wrench.visible = false;
+      drillGroup.visible = false;
       const wipeX = Math.cos(elapsedSec * 3.0) * 0.05;
       const wipeY = Math.sin(elapsedSec * 3.0) * 0.025;
       lTarget.set(-0.34 + wipeX, -0.44 + wipeY, -0.58);

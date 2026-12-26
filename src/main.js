@@ -1,10 +1,29 @@
 import { soundManager } from './audio/SoundManager.js';
 import { createSceneManager } from './three/SceneManager.js';
-import { getState, subscribe } from './state.js';
+import { canAffordAnyShopItem } from './data/shop.js';
+import { getState, subscribe, hasUnseenCodex } from './state.js';
 import { mountTitleView } from './components/TitleView.js';
 import { mountChassisSelectView } from './components/ChassisSelectView.js';
 import { mountGarageView } from './components/GarageView.js';
 import { mountPlayView } from './components/PlayView.js';
+import { renderShopModal } from './components/ShopModal.js';
+import { renderCodexModal } from './components/CodexModal.js';
+
+// ===== Dynamic Visual Viewport Height Lock (iOS Safari / Mobile Browser Safe) =====
+function syncAppHeight() {
+  const vvH = window.visualViewport ? window.visualViewport.height : 0;
+  const h = Math.round(vvH || window.innerHeight || document.documentElement.clientHeight || 640);
+  if (h > 200) {
+    document.documentElement.style.setProperty('--app-h', `${h}px`);
+  }
+}
+syncAppHeight();
+window.addEventListener('resize', syncAppHeight, { passive: true });
+window.addEventListener('orientationchange', () => window.setTimeout(syncAppHeight, 120), { passive: true });
+if (window.visualViewport) {
+  window.visualViewport.addEventListener('resize', syncAppHeight, { passive: true });
+  window.visualViewport.addEventListener('scroll', syncAppHeight, { passive: true });
+}
 
 // ===== Bulletproof Mobile / iOS Safari Anti-Zoom Guards =====
 document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
@@ -52,6 +71,10 @@ const overlayEl = document.createElement('div');
 overlayEl.className = 'ui-overlay';
 frameEl.appendChild(overlayEl);
 
+const globalModalSlot = document.createElement('div');
+globalModalSlot.id = 'overlay-modal-slot';
+frameEl.appendChild(globalModalSlot);
+
 appEl.appendChild(frameEl);
 
 const sceneManager = createSceneManager(canvasEl);
@@ -61,6 +84,7 @@ let currentCleanup = null;
 let playController = null;
 let garageController = null;
 let toastEl = null;
+let lastOverlayKey = '';
 
 const unlockAudioOnce = () => soundManager.unlock();
 window.addEventListener('pointerdown', unlockAudioOnce, { passive: true, once: true });
@@ -80,6 +104,33 @@ function renderToast(message) {
     frameEl.appendChild(toastEl);
   }
   toastEl.textContent = message;
+}
+
+function syncGlobalOverlay(state) {
+  const modal = state.overlayModal;
+  const sig = modal
+    ? `${modal}|${state.save.cash}|${state.save.activeChassisId}|${state.save.tools.drillLevel}|${state.save.tools.lemonTeaCount}|${state.save.tools.fakeBadgeCount}|${Object.keys(state.save.codex || {}).length}`
+    : '';
+  if (sig === lastOverlayKey) return;
+  lastOverlayKey = sig;
+  if (!modal) {
+    globalModalSlot.innerHTML = '';
+    return;
+  }
+  if (modal === 'shop') renderShopModal(globalModalSlot);
+  else if (modal === 'codex') renderCodexModal(globalModalSlot);
+}
+
+function syncChipDot(btn, show) {
+  if (!btn) return;
+  let dot = btn.querySelector('.chip-dot');
+  if (show && !dot) {
+    dot = document.createElement('span');
+    dot.className = 'chip-dot is-notify';
+    btn.appendChild(dot);
+  } else if (!show && dot) {
+    dot.remove();
+  }
 }
 
 function mountScreen(state) {
@@ -104,6 +155,7 @@ function mountScreen(state) {
     currentCleanup = playController.cleanup;
   }
 
+  syncGlobalOverlay(state);
   renderToast(state.toast);
 }
 
@@ -115,6 +167,10 @@ subscribe((state) => {
   if (state.screen === 'title') {
     const muteBtn = overlayEl.querySelector('#title-mute-btn');
     if (muteBtn) muteBtn.textContent = state.save.settings.muted ? '🔇' : '🔊';
+    syncChipDot(overlayEl.querySelector('#title-shop-btn'), canAffordAnyShopItem(state.save));
+    syncChipDot(overlayEl.querySelector('#title-codex-btn'), hasUnseenCodex(state.save));
+    const cashStrong = overlayEl.querySelector('.title-save-pill strong');
+    if (cashStrong) cashStrong.textContent = `$${state.save.cash.toLocaleString()}`;
     if (!state.save.activeChassisId) {
       const savePill = overlayEl.querySelector('.title-save-pill');
       const miniLinks = overlayEl.querySelector('.title-mini-links');
@@ -123,23 +179,27 @@ subscribe((state) => {
       if (miniLinks) miniLinks.remove();
       if (startBtn) startBtn.textContent = '開始開工';
     }
+    syncGlobalOverlay(state);
     renderToast(state.toast);
     return;
   }
   if (state.screen === 'select_chassis') {
     const muteBtn = overlayEl.querySelector('#picker-mute-btn');
     if (muteBtn) muteBtn.textContent = state.save.settings.muted ? '🔇' : '🔊';
+    syncGlobalOverlay(state);
     renderToast(state.toast);
     return;
   }
   if (state.screen === 'garage' && garageController) {
     garageController.update(state);
+    syncGlobalOverlay(state);
     renderToast(state.toast);
     return;
   }
   if (state.screen === 'play' && playController) {
     playController.update(state);
   }
+  syncGlobalOverlay(state);
   renderToast(state.toast);
 });
 
