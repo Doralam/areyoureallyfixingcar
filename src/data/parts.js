@@ -440,6 +440,45 @@ export const GENERIC_REVIEWS = [
   },
 ];
 
+export const REPAIR_TASKS = {
+  radiator_steam: {
+    id: 'radiator_steam',
+    name: '冒煙水箱',
+    viewZone: 'front',
+    slotKey: 'repair_engine',
+    fxKind: 'steam',
+    holdMs: 1850,
+  },
+  battery_spark: {
+    id: 'battery_spark',
+    name: '漏電電瓶',
+    viewZone: 'front',
+    slotKey: 'repair_engine',
+    fxKind: 'spark',
+    holdMs: 1850,
+  },
+  oil_hose_leak: {
+    id: 'oil_hose_leak',
+    name: '漏油喉管',
+    viewZone: 'wheel',
+    slotKey: 'repair_wheel',
+    fxKind: 'oil',
+    holdMs: 1900,
+  },
+  blown_fuse_box: {
+    id: 'blown_fuse_box',
+    name: '燒焦保險絲',
+    viewZone: 'cabin',
+    slotKey: 'repair_cabin',
+    fxKind: 'spark',
+    holdMs: 1850,
+  },
+};
+
 export function getPartDef(partId) {
   return PARTS[partId] || null;
+}
+
+export function getRepairTaskDef(taskId) {
+  return REPAIR_TASKS[taskId] || null;
 }

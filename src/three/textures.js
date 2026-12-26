@@ -24,33 +24,21 @@ export function createFloorTexture() {
   const c = makeCanvas(1024, 1024);
   const ctx = c.getContext('2d');
 
-  // Warm Hong Kong terrazzo concrete base
-  ctx.fillStyle = '#B8AB98';
+  // Clean warm Hong Kong terrazzo concrete base
+  ctx.fillStyle = '#C9BCA8';
   ctx.fillRect(0, 0, 1024, 1024);
 
-  // Subtle concrete blotches
-  for (let i = 0; i < 140; i += 1) {
-    const x = Math.random() * 1024;
-    const y = Math.random() * 1024;
-    const r = 24 + Math.random() * 88;
-    const tone = i % 2 === 0 ? 'rgba(138, 124, 104, 0.16)' : 'rgba(220, 209, 189, 0.14)';
-    ctx.fillStyle = tone;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Fine terrazzo aggregate speckles
-  const speckColors = ['#7D7265', '#9C8F7D', '#D9CEBC', '#6B5E50', '#ECE3D2'];
-  for (let i = 0; i < 3600; i += 1) {
+  // Fine gentle terrazzo speckles
+  const speckColors = ['#B2A38D', '#D8CCB8', '#9C8E7A', '#E8DFCF', '#AFA28E'];
+  for (let i = 0; i < 2800; i += 1) {
     ctx.fillStyle = speckColors[i % speckColors.length];
-    ctx.globalAlpha = 0.25 + Math.random() * 0.25;
-    ctx.fillRect(Math.random() * 1024, Math.random() * 1024, 2 + Math.random() * 2.5, 2 + Math.random() * 2.5);
+    ctx.globalAlpha = 0.28;
+    ctx.fillRect(Math.random() * 1024, Math.random() * 1024, 2 + Math.random() * 2, 2 + Math.random() * 2);
   }
   ctx.globalAlpha = 1;
 
-  // Expansion joint grid (subtle concrete slabs, not sci-fi!)
-  ctx.strokeStyle = 'rgba(72, 60, 48, 0.18)';
+  // Clean tile joints
+  ctx.strokeStyle = 'rgba(92, 76, 58, 0.14)';
   ctx.lineWidth = 4;
   ctx.strokeRect(2, 2, 1020, 1020);
   ctx.beginPath();
@@ -60,20 +48,10 @@ export function createFloorTexture() {
   ctx.lineTo(1024, 512);
   ctx.stroke();
 
-  // Soft warm oil drip stain under the parking bay
-  const oil = ctx.createRadialGradient(510, 520, 14, 510, 520, 145);
-  oil.addColorStop(0, 'rgba(62, 46, 32, 0.36)');
-  oil.addColorStop(0.5, 'rgba(84, 62, 42, 0.16)');
-  oil.addColorStop(1, 'rgba(84, 62, 42, 0)');
-  ctx.fillStyle = oil;
-  ctx.beginPath();
-  ctx.ellipse(510, 520, 145, 110, 0.25, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Painted yellow ochre parking bay box
-  ctx.strokeStyle = 'rgba(217, 155, 38, 0.72)';
-  ctx.lineWidth = 14;
-  ctx.strokeRect(265, 210, 494, 604);
+  // Crisp ochre yellow parking bay outline (centered slightly forward for car bay)
+  ctx.strokeStyle = 'rgba(217, 155, 38, 0.8)';
+  ctx.lineWidth = 12;
+  ctx.strokeRect(290, 290, 444, 520);
 
   return finalizeTexture(c);
 }
@@ -83,12 +61,12 @@ export function createTileWallTexture() {
   const ctx = c.getContext('2d');
 
   // Upper warm cream plaster
-  ctx.fillStyle = '#EFE3CC';
+  ctx.fillStyle = '#F4EBDA';
   ctx.fillRect(0, 0, 512, 260);
-  for (let i = 0; i < 65; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(196, 174, 138, 0.14)' : 'rgba(255, 250, 240, 0.22)';
+  for (let i = 0; i < 36; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(212, 192, 158, 0.1)' : 'rgba(255, 252, 245, 0.18)';
     ctx.beginPath();
-    ctx.arc(Math.random() * 512, Math.random() * 260, 16 + Math.random() * 44, 0, Math.PI * 2);
+    ctx.arc(Math.random() * 512, Math.random() * 260, 22 + Math.random() * 44, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -105,75 +83,21 @@ export function createTileWallTexture() {
   const tileH = 48;
   for (let y = 274; y < 512; y += tileH) {
     for (let x = 0; x < 512; x += tileW) {
-      const shade = ((x / tileW + y / tileH) % 2 === 0) ? '#94C2B0' : '#85B3A1';
+      const shade = ((x / tileW + y / tileH) % 2 === 0) ? '#97C6B4' : '#89B8A6';
       ctx.fillStyle = shade;
       ctx.fillRect(x + 2, y + 2, tileW - 4, tileH - 4);
-      // Slight ceramic specular highlight
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.14)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.fillRect(x + 4, y + 4, tileW - 8, 6);
     }
   }
 
-  // Subtle grime at floor edge
-  const grime = ctx.createLinearGradient(0, 440, 0, 512);
-  grime.addColorStop(0, 'rgba(62, 48, 34, 0)');
-  grime.addColorStop(1, 'rgba(62, 48, 34, 0.34)');
-  ctx.fillStyle = grime;
-  ctx.fillRect(0, 440, 512, 72);
-
-  return finalizeTexture(c, { repeatX: 2, repeatY: 1 });
-}
-
-export function createRustPaintTexture(baseHex, rustHex = '#8C4422') {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d');
-
-  ctx.fillStyle = baseHex;
-  ctx.fillRect(0, 0, 256, 256);
-
-  // Weathered matte variation
-  for (let i = 0; i < 90; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,244,225,0.08)' : 'rgba(40,28,18,0.1)';
-    ctx.beginPath();
-    ctx.arc(Math.random() * 256, Math.random() * 256, 8 + Math.random() * 26, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Warm rust & primer patches
-  for (let i = 0; i < 24; i += 1) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const r = 6 + Math.random() * 22;
-    const grad = ctx.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, rustHex);
-    grad.addColorStop(0.65, 'rgba(138, 68, 34, 0.55)');
-    grad.addColorStop(1, 'rgba(138, 68, 34, 0)');
-    ctx.fillStyle = grad;
-    ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Fine scuff scratches
-  ctx.strokeStyle = 'rgba(245, 232, 208, 0.25)';
-  ctx.lineWidth = 1.5;
-  for (let i = 0; i < 12; i += 1) {
-    const x = Math.random() * 220;
-    const y = Math.random() * 240;
-    ctx.beginPath();
-    ctx.moveTo(x, y);
-    ctx.lineTo(x + 14 + Math.random() * 24, y + (Math.random() - 0.5) * 8);
-    ctx.stroke();
-  }
-
-  return finalizeTexture(c);
+  return finalizeTexture(c, { repeatX: 3, repeatY: 1 });
 }
 
 export function createGarageSignTexture(title, subtitle) {
   const c = makeCanvas(640, 180);
   const ctx = c.getContext('2d');
 
-  // Cream enamel background with red HK shop frame
   ctx.fillStyle = '#FFF6E3';
   ctx.fillRect(0, 0, 640, 180);
   ctx.strokeStyle = '#C8372D';
@@ -273,7 +197,7 @@ export function createPlateTexture(plateText, isRear = false) {
 export function createPandaDoorTexture() {
   const c = makeCanvas(512, 160);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#F6F1E6';
+  ctx.fillStyle = '#F5F3EE';
   ctx.fillRect(0, 0, 512, 160);
   ctx.fillStyle = '#1C1917';
   ctx.font = '900 54px "PingFang HK", "Noto Sans TC", sans-serif';
@@ -285,28 +209,14 @@ export function createPandaDoorTexture() {
   return finalizeTexture(c);
 }
 
-export function createShutterTexture() {
-  const c = makeCanvas(256, 256);
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#8F9699';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let y = 0; y < 256; y += 16) {
-    ctx.fillStyle = '#A8AFB2';
-    ctx.fillRect(0, y, 256, 6);
-    ctx.fillStyle = '#5F6568';
-    ctx.fillRect(0, y + 10, 256, 6);
-  }
-  return finalizeTexture(c, { repeatX: 2, repeatY: 1 });
-}
-
 export function createWoodTexture(hex = '#8B5E3C') {
   const c = makeCanvas(256, 256);
   const ctx = c.getContext('2d');
   ctx.fillStyle = hex;
   ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 42; i += 1) {
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 32, 16, 0.14)' : 'rgba(232, 194, 148, 0.1)';
-    ctx.fillRect(0, Math.random() * 256, 256, 2 + Math.random() * 6);
+  for (let i = 0; i < 36; i += 1) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(56, 32, 16, 0.12)' : 'rgba(232, 194, 148, 0.1)';
+    ctx.fillRect(0, Math.random() * 256, 256, 2 + Math.random() * 5);
   }
   return finalizeTexture(c);
 }

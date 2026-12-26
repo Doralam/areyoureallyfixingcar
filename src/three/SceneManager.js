@@ -6,12 +6,14 @@ import { buildStarterChassis3D, buildCustomerCar3D } from './CarBuilder.js';
 import { buildCustomer3D } from './CustomerModel.js';
 import { buildFirstPersonHands } from './FirstPersonHands.js';
 
+// All 3 work-view presets keep the customer car in lower-center AND the 3D customer clearly visible in upper half!
 const CAMERA_PRESETS = {
-  front: { pos: new THREE.Vector3(0.45, 1.48, 3.68), target: new THREE.Vector3(0.0, 0.78, 1.15) },
-  wheel: { pos: new THREE.Vector3(2.42, 0.74, 1.56), target: new THREE.Vector3(0.72, 0.4, 0.86) },
-  cabin: { pos: new THREE.Vector3(2.38, 1.42, -0.18), target: new THREE.Vector3(0.18, 0.82, 0.14) },
-  customer: { pos: new THREE.Vector3(0.62, 1.56, 2.38), target: new THREE.Vector3(2.6, 1.15, 0.15) },
+  front: { pos: new THREE.Vector3(0.55, 2.38, 5.45), target: new THREE.Vector3(-0.18, 1.08, 0.45) },
+  wheel: { pos: new THREE.Vector3(3.85, 1.72, 3.45), target: new THREE.Vector3(0.18, 0.92, 0.25) },
+  cabin: { pos: new THREE.Vector3(3.92, 2.38, 1.55), target: new THREE.Vector3(-0.22, 1.02, -0.22) },
 };
+
+const PLAY_CAR_OFFSET_Z = 0.45;
 
 export function createSceneManager(canvas) {
   const renderer = new THREE.WebGLRenderer({
@@ -28,30 +30,29 @@ export function createSceneManager(canvas) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xdfd0b4);
-  scene.fog = new THREE.FogExp2(0xe6d4b3, 0.045);
+  scene.background = new THREE.Color(0xefe2c9);
+  scene.fog = new THREE.FogExp2(0xefe2c9, 0.025);
 
-  // Soft studio-warm IBL environment for metallic rims & glossy toy-model clearcoat
   const pmrem = new THREE.PMREMGenerator(renderer);
   const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   scene.environment = envTex;
-  scene.environmentIntensity = 0.55;
+  scene.environmentIntensity = 0.58;
 
-  const camera = new THREE.PerspectiveCamera(48, 9 / 16, 0.1, 45);
-  camera.position.set(2.9, 2.15, 4.6);
+  // Wider FOV for mobile portrait clarity
+  const camera = new THREE.PerspectiveCamera(56, 9 / 16, 0.1, 60);
+  camera.position.set(4.4, 2.4, 5.6);
   scene.add(camera);
 
-  // Warm Hong Kong afternoon lighting rig
-  const hemi = new THREE.HemisphereLight(0xfff1d4, 0x7c5a3e, 1.05);
+  const hemi = new THREE.HemisphereLight(0xfff5e0, 0x8a6a4e, 1.15);
   scene.add(hemi);
 
-  const sunKey = new THREE.DirectionalLight(0xffe1ae, 2.25);
-  sunKey.position.set(5.6, 4.8, 3.2);
+  const sunKey = new THREE.DirectionalLight(0xffe7bd, 2.25);
+  sunKey.position.set(6.0, 6.2, 4.4);
   sunKey.castShadow = true;
   sunKey.shadow.mapSize.set(1024, 1024);
   sunKey.shadow.camera.near = 1;
-  sunKey.shadow.camera.far = 16;
-  const d = 4.5;
+  sunKey.shadow.camera.far = 20;
+  const d = 5.5;
   sunKey.shadow.camera.left = -d;
   sunKey.shadow.camera.right = d;
   sunKey.shadow.camera.top = d;
@@ -59,56 +60,58 @@ export function createSceneManager(canvas) {
   sunKey.shadow.bias = -0.0008;
   scene.add(sunKey);
 
-  const pendantPoint = new THREE.PointLight(0xffd28a, 4.5, 9, 1.6);
-  pendantPoint.position.set(0, 2.85, 0.15);
+  const pendantPoint = new THREE.PointLight(0xffd796, 4.2, 11, 1.4);
+  pendantPoint.position.set(0, 3.6, 0.45);
   scene.add(pendantPoint);
 
-  const rimFill = new THREE.DirectionalLight(0xbce0d2, 0.65);
-  rimFill.position.set(-4.0, 2.8, -2.5);
+  const rimFill = new THREE.DirectionalLight(0xc2e2d4, 0.72);
+  rimFill.position.set(-4.5, 3.2, -3.0);
   scene.add(rimFill);
 
-  // Diorama environment
   const env = buildGarageEnvironment();
   scene.add(env.group);
 
-  // First-person mechanic hands attached to camera
   const hands = buildFirstPersonHands();
   hands.group.visible = false;
   camera.add(hands.group);
 
-  // OrbitControls for 360° chassis picker turntable
+  // Pulled-back OrbitControls for unobstructed 360° portrait car viewing
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.enableZoom = true;
-  controls.minDistance = 2.9;
-  controls.maxDistance = 5.6;
-  controls.minPolarAngle = 0.36;
-  controls.maxPolarAngle = 1.42;
+  controls.minDistance = 4.6;
+  controls.maxDistance = 10.6;
+  controls.minPolarAngle = 0.3;
+  controls.maxPolarAngle = 1.38;
   controls.autoRotate = true;
-  controls.autoRotateSpeed = 1.15;
-  controls.target.set(0, 0.65, 0);
+  controls.autoRotateSpeed = 1.05;
+  controls.target.set(0, 0.68, 0);
   controls.enabled = false;
 
-  // Dynamic actors
   let showcaseGroup = null;
   let showcasePop = 0;
   let carController = null;
   let customerController = null;
 
-  // Active mode state
-  let mode = 'title'; // 'title' | 'select_chassis' | 'play'
+  let mode = 'title';
   let activeView = 'front';
   const camTargetPos = new THREE.Vector3();
   const camTargetLook = new THREE.Vector3();
-  const currentLook = new THREE.Vector3(0, 0.72, 0);
+  const currentLook = new THREE.Vector3(0, 0.75, 0);
 
-  // Flying detached parts & sparks juice
   const flyingParts = [];
   const sparks = [];
   const raycaster = new THREE.Raycaster();
   const pointerNdc = new THREE.Vector2();
+
+  function getAspectDistanceScale() {
+    if (camera.aspect < 0.72) {
+      return Math.min(1.42, 0.72 / Math.max(0.45, camera.aspect));
+    }
+    return 1.0;
+  }
 
   function resize() {
     const parent = canvas.parentElement;
@@ -118,6 +121,9 @@ export function createSceneManager(canvas) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+    if (mode === 'play') {
+      setCameraView(activeView, { instant: true });
+    }
   }
 
   const ro = new ResizeObserver(resize);
@@ -142,12 +148,12 @@ export function createSceneManager(canvas) {
   function setMode(nextMode) {
     mode = nextMode;
     controls.enabled = nextMode === 'select_chassis';
-    env.turntableGroup.visible = nextMode === 'select_chassis';
     hands.group.visible = nextMode === 'play';
 
     if (nextMode === 'select_chassis') {
-      camera.position.set(2.8, 1.85, 3.85);
-      controls.target.set(0, 0.62, 0);
+      const s = getAspectDistanceScale();
+      controls.target.set(0, 0.65, 0);
+      camera.position.set(4.35 * s, 2.25 * s, 5.25 * s);
       controls.update();
     } else if (nextMode === 'play') {
       setCameraView(activeView, { instant: true });
@@ -157,14 +163,15 @@ export function createSceneManager(canvas) {
   function setShowcaseChassis(chassis) {
     clearActors();
     showcaseGroup = buildStarterChassis3D(chassis);
-    showcaseGroup.position.y = mode === 'select_chassis' ? 0.14 : 0;
+    showcaseGroup.position.y = mode === 'select_chassis' ? 0.16 : 0;
     showcasePop = 0.001;
     scene.add(showcaseGroup);
   }
 
-  function loadPlayShift(customerCar, customerDef, shiftParts) {
+  function loadPlayShift(customerCar, customerDef, shiftParts, shiftRepairs) {
     clearActors();
-    carController = buildCustomerCar3D(customerCar, shiftParts);
+    carController = buildCustomerCar3D(customerCar, shiftParts, shiftRepairs);
+    carController.group.position.z = PLAY_CAR_OFFSET_Z;
     scene.add(carController.group);
     customerController = buildCustomer3D(customerDef);
     scene.add(customerController.group);
@@ -174,8 +181,10 @@ export function createSceneManager(canvas) {
   function setCameraView(viewName, { instant = false } = {}) {
     activeView = CAMERA_PRESETS[viewName] ? viewName : 'front';
     const preset = CAMERA_PRESETS[activeView];
-    camTargetPos.copy(preset.pos);
+    const scale = getAspectDistanceScale();
+    const scaledOffset = preset.pos.clone().sub(preset.target).multiplyScalar(scale * 0.96);
     camTargetLook.copy(preset.target);
+    camTargetPos.copy(preset.target).add(scaledOffset);
     if (instant) {
       camera.position.copy(camTargetPos);
       currentLook.copy(camTargetLook);
@@ -183,7 +192,7 @@ export function createSceneManager(canvas) {
     }
   }
 
-  function pickPartAtClientPoint(clientX, clientY) {
+  function pickAtClientPoint(clientX, clientY) {
     if (mode !== 'play' || !carController) return null;
     const colliders = carController.getInteractableColliders(activeView);
     if (colliders.length === 0) return null;
@@ -196,22 +205,31 @@ export function createSceneManager(canvas) {
     return hits[0].object.userData;
   }
 
-  function spawnHoldSpark(slotIndex, lugnutIndex = null) {
-    if (!carController) return;
-    const pos = carController.getPartWorldPos(slotIndex, lugnutIndex);
-    if (!pos) return;
-    const isSweat = Math.random() < 0.35;
+  function spawnHoldSpark(worldPos, isRepair = false) {
+    if (!worldPos) return;
     const mesh = new THREE.Mesh(
-      isSweat ? new THREE.SphereGeometry(0.025, 8, 8) : new THREE.CylinderGeometry(0.028, 0.028, 0.018, 6),
-      new THREE.MeshBasicMaterial({ color: isSweat ? 0x38bdf8 : 0xfacc15 }),
+      isRepair ? new THREE.SphereGeometry(0.032, 8, 8) : new THREE.CylinderGeometry(0.03, 0.03, 0.018, 6),
+      new THREE.MeshBasicMaterial({
+        color: isRepair ? 0x22c55e : Math.random() < 0.35 ? 0x38bdf8 : 0xfacc15,
+      }),
     );
-    mesh.position.copy(pos);
+    mesh.position.copy(worldPos);
     scene.add(mesh);
     sparks.push({
       mesh,
-      vel: new THREE.Vector3((Math.random() - 0.5) * 1.4, 1.1 + Math.random() * 0.9, (Math.random() - 0.5) * 1.4),
+      vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, 1.15 + Math.random() * 0.9, (Math.random() - 0.5) * 1.5),
       life: 0.48,
     });
+  }
+
+  function spawnRepairBurst(repairIndex) {
+    if (!carController) return null;
+    const pos = carController.markRepairFixed(repairIndex);
+    if (!pos) return null;
+    for (let i = 0; i < 8; i += 1) {
+      spawnHoldSpark(pos, true);
+    }
+    return pos;
   }
 
   function detachPartWithPhysics(slotIndex, lugnutIndex = null) {
@@ -219,7 +237,7 @@ export function createSceneManager(canvas) {
     const detached = carController.detachPart(slotIndex, lugnutIndex);
     if (!detached) return null;
     scene.add(detached.clone);
-    const awayDir = detached.worldPos.clone().sub(new THREE.Vector3(0, 0.5, 0)).normalize();
+    const awayDir = detached.worldPos.clone().sub(new THREE.Vector3(0, 0.5, PLAY_CAR_OFFSET_Z)).normalize();
     flyingParts.push({
       mesh: detached.clone,
       vel: new THREE.Vector3(awayDir.x * 1.6 + (Math.random() - 0.5) * 0.6, 2.5, awayDir.z * 1.4 + 0.8),
@@ -236,12 +254,20 @@ export function createSceneManager(canvas) {
     return {
       x: (v.x * 0.5 + 0.5) * w,
       y: (-v.y * 0.5 + 0.5) * h,
+      inFront: v.z <= 1,
     };
   }
 
-  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false } = {}) {
-    env.update(elapsedSec);
+  function getActiveRepairScreenMarkers() {
+    if (mode !== 'play' || !carController) return [];
+    const entries = carController.getActiveRepairEntries(activeView);
+    return entries.map((e) => {
+      const pt = projectWorldToScreen(e.worldPos);
+      return { repairIndex: e.repairIndex, name: e.name, ...pt };
+    });
+  }
 
+  function update(dt, elapsedSec, { aiState = 'distracted', handPose = 'idle', holdProgress = 0, wheelWobble = false } = {}) {
     if (showcaseGroup && showcasePop < 1) {
       showcasePop = Math.min(1, showcasePop + dt * 5.2);
       const s = 0.8 + Math.sin(showcasePop * Math.PI * 0.5) * 0.2;
@@ -249,14 +275,16 @@ export function createSceneManager(canvas) {
     }
 
     if (mode === 'title') {
-      const ang = elapsedSec * 0.28 + 0.6;
-      camera.position.set(Math.sin(ang) * 4.5, 2.05 + Math.sin(elapsedSec * 0.4) * 0.14, Math.cos(ang) * 4.5);
+      const scale = getAspectDistanceScale();
+      const ang = elapsedSec * 0.26 + 0.65;
+      const r = 6.2 * scale;
+      camera.position.set(Math.sin(ang) * r, 2.55, Math.cos(ang) * r);
       camera.lookAt(0, 0.72, 0);
     } else if (mode === 'select_chassis') {
       controls.update();
     } else if (mode === 'play') {
-      camera.position.lerp(camTargetPos, Math.min(1, dt * 7.2));
-      currentLook.lerp(camTargetLook, Math.min(1, dt * 8.0));
+      camera.position.lerp(camTargetPos, Math.min(1, dt * 7.0));
+      currentLook.lerp(camTargetLook, Math.min(1, dt * 7.8));
       camera.lookAt(currentLook);
 
       if (carController) {
@@ -264,12 +292,14 @@ export function createSceneManager(canvas) {
         carController.update(dt, elapsedSec);
       }
       if (customerController) {
-        customerController.update(dt, elapsedSec, aiState);
+        customerController.update(dt, elapsedSec, aiState, camera.position);
       }
       hands.update(dt, elapsedSec, handPose, holdProgress);
     }
 
-    // Update flying detached parts
+    // Dynamic cutaway walls hide cleanly behind camera in all modes
+    env.update(elapsedSec, camera.position, mode);
+
     for (let i = flyingParts.length - 1; i >= 0; i -= 1) {
       const f = flyingParts[i];
       f.life -= dt;
@@ -284,7 +314,6 @@ export function createSceneManager(canvas) {
       }
     }
 
-    // Update sparks / sweat drops
     for (let i = sparks.length - 1; i >= 0; i -= 1) {
       const sp = sparks[i];
       sp.life -= dt;
@@ -305,8 +334,13 @@ export function createSceneManager(canvas) {
     setShowcaseChassis,
     loadPlayShift,
     setCameraView,
-    pickPartAtClientPoint,
+    pickAtClientPoint,
     setPartHolding: (si, li, held) => carController && carController.setPartHolding(si, li, held),
+    setRepairHolding: (ri, held) => carController && carController.setRepairHolding(ri, held),
+    spawnRepairBurst,
+    getPartWorldPos: (si, li) => (carController ? carController.getPartWorldPos(si, li) : null),
+    getRepairWorldPos: (ri) => (carController ? carController.getRepairWorldPos(ri) : null),
+    getActiveRepairScreenMarkers,
     detachPartWithPhysics,
     spawnHoldSpark,
     projectWorldToScreen,

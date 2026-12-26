@@ -1,9 +1,9 @@
 import { loadSave, saveData, resetSave } from './utils/storage.js';
 import { soundManager } from './audio/SoundManager.js';
 import { getChassis } from './data/chassis.js';
-import { getPartDef, GENERIC_REVIEWS } from './data/parts.js';
+import { getPartDef, getRepairTaskDef, GENERIC_REVIEWS } from './data/parts.js';
 import { getCustomerDef, randomBetween, pickRandom } from './data/customers.js';
-import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts } from './data/customerCars.js';
+import { CUSTOMER_CARS, pickCustomerCar, buildShiftParts, buildShiftRepairs } from './data/customerCars.js';
 
 export function getPrestigeLevel(reputation = 0) {
   if (reputation >= 900) return 4;
@@ -91,7 +91,7 @@ export function setScreen(screen) {
 
 export function setCameraView(view) {
   if (!state.shift || state.shift.modal) return;
-  if (!['front', 'wheel', 'cabin', 'customer'].includes(view)) return;
+  if (!['front', 'wheel', 'cabin'].includes(view)) return;
   if (state.shift.cameraView === view) return;
   soundManager.unlock();
   soundManager.playUiClick();
@@ -99,16 +99,50 @@ export function setCameraView(view) {
   emit();
 }
 
-export function getRemainingCountByView(shift) {
-  const counts = { front: 0, wheel: 0, cabin: 0 };
+export function getShiftEconomics(shift = state.shift) {
+  if (!shift) {
+    return { honestFee: 0, operatingCost: 0, stolenCash: 0, netProfit: 0 };
+  }
+  const honestFee = shift.honestFee || 0;
+  const operatingCost = shift.operatingCost || 0;
+  const stolenCash = shift.stolenCash || 0;
+  return {
+    honestFee,
+    operatingCost,
+    stolenCash,
+    netProfit: honestFee - operatingCost + stolenCash,
+  };
+}
+
+export function getRepairProgress(shift = state.shift) {
+  if (!shift || !Array.isArray(shift.repairs)) {
+    return { done: 0, total: 0, allDone: true };
+  }
+  const total = shift.repairs.length;
+  const done = shift.repairs.filter((r) => r.fixed).length;
+  return { done, total, allDone: done >= total };
+}
+
+export function getRemainingCountByView(shift = state.shift) {
+  const counts = {
+    front: { steal: 0, repair: 0 },
+    wheel: { steal: 0, repair: 0 },
+    cabin: { steal: 0, repair: 0 },
+  };
   if (!shift) return counts;
   for (const slot of shift.parts) {
     if (slot.removed) continue;
     const def = getPartDef(slot.partId);
-    if (!def) continue;
-    if (def.viewZone === 'front') counts.front += 1;
-    else if (def.viewZone === 'wheel') counts.wheel += 1;
-    else if (def.viewZone === 'cabin') counts.cabin += 1;
+    if (def && counts[def.viewZone]) {
+      counts[def.viewZone].steal += 1;
+    }
+  }
+  for (const rep of shift.repairs || []) {
+    if (rep.fixed) continue;
+    const def = getRepairTaskDef(rep.taskId);
+    if (def && counts[def.viewZone]) {
+      counts[def.viewZone].repair += 1;
+    }
   }
   return counts;
 }
@@ -153,7 +187,7 @@ export function selectStarterChassis(chassisId) {
   state.save.activeChassisId = chassis.id;
   if (!state.save.chassisMods[chassis.id]) {
     state.save.chassisMods[chassis.id] = {
-      paint: 'rust_default',
+      paint: 'stock',
       body: 'stock',
       lights: 'stock',
       wheels: 'stock',
@@ -220,6 +254,7 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
 
   const customer = getCustomerDef(customerId);
   const parts = buildShiftParts(car);
+  const repairs = buildShiftRepairs(car);
   const startsWatching = Boolean(customer.startsWatching);
 
   const initialAiState = startsWatching ? 'watching' : 'distracted';
@@ -230,7 +265,7 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     ? pickRandom(customer.watchingBubbles)
     : pickRandom(customer.idleBubbles);
 
-  const needsOnboarding = state.save.stats.totalVictims === 0 && !state.save.onboardingDone;
+  const showFirstCarGuide = state.save.stats.totalVictims === 0 && !state.save.onboardingDone;
 
   state.shift = {
     car,
@@ -238,10 +273,13 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     cameraView: 'front',
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,
+    honestFee: car.honestFee,
+    operatingCost: car.operatingCost,
+    stolenCash: 0,
+    repairs,
     parts,
     removedPartIds: [],
-    shiftCash: 0,
-    onboardingStep: needsOnboarding ? 'dismantle' : 'done',
+    showFirstCarGuide,
     ai: {
       state: initialAiState,
       stateTimer: initialTimer,
@@ -252,8 +290,10 @@ export function startNewShift({ forcedCustomerId = null, silent = false } = {}) 
     rareDecisions: [],
     modal: null,
     finished: false,
+    holdingKind: null, // 'steal' | 'repair' | null
     holdingSlotIndex: null,
     holdingLugnutIndex: null,
+    holdingRepairIndex: null,
     holdingProgress: 0,
   };
 
@@ -332,12 +372,6 @@ export function tickCustomerAi(dtSec) {
       ai.bubbleText = pickRandom(c.watchingBubbles);
       cue = 'watching';
     } else if (ai.state === 'watching') {
-      // Survived a full watch glance -> finish natural onboarding!
-      if (shift.onboardingStep === 'dodge') {
-        shift.onboardingStep = 'done';
-        state.save.onboardingDone = true;
-        persist();
-      }
       ai.state = 'distracted';
       ai.stateTimer = randomBetween(c.distractedRange[0], c.distractedRange[1]);
       ai.bubbleText = pickRandom(c.idleBubbles);
@@ -345,6 +379,19 @@ export function tickCustomerAi(dtSec) {
   }
 
   return { stateChanged: true, cue };
+}
+
+export function completeRepairTask(repairIndex) {
+  const shift = state.shift;
+  if (!shift || shift.modal || shift.finished) return null;
+  const rep = shift.repairs[repairIndex];
+  if (!rep || rep.fixed) return null;
+  const def = getRepairTaskDef(rep.taskId);
+  rep.fixed = true;
+  soundManager.playModInstall();
+  persist();
+  emit();
+  return { def, rep };
 }
 
 export function completePartRemoval(slotIndex, lugnutIndex = null) {
@@ -357,16 +404,12 @@ export function completePartRemoval(slotIndex, lugnutIndex = null) {
 
   let triggeredCreak = false;
 
-  if (shift.onboardingStep === 'dismantle') {
-    shift.onboardingStep = 'dodge';
-  }
-
   if (def.hiddenCategory === 'limit_lugnut') {
     const idx = typeof lugnutIndex === 'number' ? lugnutIndex : slot.lugnutsRemoved;
     if (slot.removedLugnutIndices.includes(idx)) return null;
     slot.removedLugnutIndices.push(idx);
     slot.lugnutsRemoved = slot.removedLugnutIndices.length;
-    shift.shiftCash += def.price;
+    shift.stolenCash += def.price;
     shift.removedPartIds.push(slot.partId);
     recordCodex(slot.partId, { removed: true });
     if (slot.lugnutsRemoved >= def.maxCount) {
@@ -384,7 +427,7 @@ export function completePartRemoval(slotIndex, lugnutIndex = null) {
   }
 
   slot.removed = true;
-  shift.shiftCash += def.price;
+  shift.stolenCash += def.price;
   shift.removedPartIds.push(slot.partId);
   recordCodex(slot.partId, { removed: true });
 
@@ -414,14 +457,16 @@ export function triggerCaughtMidShift() {
   soundManager.stopDismantle();
   soundManager.playCaughtBuzzer();
 
-  const forfeited = shift.shiftCash;
+  const forfeited = shift.stolenCash;
   const repPenalty = computeRepPenalty(25);
   state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
   state.save.stats.caughtCount += 1;
   persist();
 
+  shift.holdingKind = null;
   shift.holdingSlotIndex = null;
   shift.holdingLugnutIndex = null;
+  shift.holdingRepairIndex = null;
   shift.holdingProgress = 0;
   shift.finished = true;
   shift.modal = {
@@ -435,12 +480,40 @@ export function triggerCaughtMidShift() {
   emit();
 }
 
-export function resolveHandover() {
+export function resolveHandover({ timedOut = false } = {}) {
   const shift = state.shift;
-  if (!shift || shift.modal || shift.finished) return;
+  if (!shift || shift.modal || shift.finished) return { blocked: false };
+
+  const progress = getRepairProgress(shift);
+  if (!progress.allDone) {
+    if (!timedOut) {
+      soundManager.playUiClick();
+      showToast(`仲未整完車（${progress.done}/${progress.total}）！先長按綠色 🔧 位維修！`);
+      return { blocked: true };
+    }
+    soundManager.stopDismantle();
+    soundManager.playCaughtBuzzer();
+    const repPenalty = computeRepPenalty(10);
+    state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+    persist();
+    shift.finished = true;
+    shift.modal = {
+      type: 'caught',
+      variant: 'timeout',
+      title: '超時未整完！客走咗佬！',
+      quote: `等到頸都長埋，仲未整好（${progress.done}/${progress.total}）！唔整啦，搵第二間！`,
+      forfeited: shift.stolenCash,
+      repPenalty,
+    };
+    emit();
+    return { blocked: false };
+  }
+
   soundManager.stopDismantle();
+  shift.holdingKind = null;
   shift.holdingSlotIndex = null;
   shift.holdingLugnutIndex = null;
+  shift.holdingRepairIndex = null;
   shift.holdingProgress = 0;
   shift.finished = true;
 
@@ -452,14 +525,14 @@ export function resolveHandover() {
   if (fatalRemoved) {
     const d = getPartDef(fatalRemoved.partId);
     triggerCrashGameOver(d, `你偷拆咗「${d.name}」`);
-    return;
+    return { blocked: false };
   }
 
   const lugnutSlot = shift.parts.find((p) => p.partId === 'wheel_lugnut');
   if (lugnutSlot && lugnutSlot.lugnutsRemoved >= 3) {
     const d = getPartDef('wheel_lugnut');
     triggerCrashGameOver(d, `前轆俾你拆走咗 ${lugnutSlot.lugnutsRemoved} 粒螺絲`);
-    return;
+    return { blocked: false };
   }
 
   const headlightsRemoved = shift.parts.filter((p) => {
@@ -469,7 +542,7 @@ export function resolveHandover() {
   if (headlightsRemoved >= 2) {
     const d = getPartDef('headlight_left');
     triggerCrashGameOver(d, '左右兩盞車頭大燈俾你拆晒');
-    return;
+    return { blocked: false };
   }
 
   // 2. Handover inspection for obvious missing parts
@@ -486,7 +559,7 @@ export function resolveHandover() {
       if (Math.random() < spotChance) {
         const d = getPartDef(slot.partId);
         soundManager.playCaughtBuzzer();
-        const forfeited = shift.shiftCash;
+        const forfeited = shift.stolenCash;
         const repPenalty = computeRepPenalty(20);
         state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
         state.save.stats.caughtCount += 1;
@@ -503,7 +576,7 @@ export function resolveHandover() {
           repPenalty,
         };
         emit();
-        return;
+        return { blocked: false };
       }
     }
   }
@@ -525,10 +598,11 @@ export function resolveHandover() {
     };
     soundManager.playUiClick();
     emit();
-    return;
+    return { blocked: false };
   }
 
   finalizeSafeReview();
+  return { blocked: false };
 }
 
 export function decideRarePart(choice) {
@@ -539,7 +613,7 @@ export function decideRarePart(choice) {
 
   if (choice === 'keep') {
     soundManager.playModInstall();
-    shift.shiftCash = Math.max(0, shift.shiftCash - part.price);
+    shift.stolenCash = Math.max(0, shift.stolenCash - part.price);
     if (!state.save.inventoryRareParts.includes(part.id)) {
       state.save.inventoryRareParts.push(part.id);
     }
@@ -564,34 +638,38 @@ export function decideRarePart(choice) {
 
 function finalizeSafeReview() {
   const shift = state.shift;
-  const baseEarnings = shift.shiftCash;
+  const { honestFee, operatingCost, stolenCash, netProfit } = getShiftEconomics(shift);
   const isVan = state.save.activeChassisId === 'van';
-  const bonusEarnings = isVan && baseEarnings > 0 ? Math.round(baseEarnings * 0.1) : 0;
-  const totalEarnings = baseEarnings + bonusEarnings;
+  const bonusEarnings = isVan && netProfit > 0 ? Math.round(netProfit * 0.1) : 0;
+  const finalDelta = netProfit + bonusEarnings;
 
   const uniqueRemoved = [...new Set(shift.removedPartIds)];
   const repGain = Math.max(
-    8,
-    uniqueRemoved.length * 10 + shift.car.level * 12 + (baseEarnings >= 800 ? 15 : 0),
+    10,
+    uniqueRemoved.length * 10 + shift.car.level * 12 + (finalDelta > 0 ? 15 : 0),
   );
 
   const prevLevel = getPrestigeLevel(state.save.reputation);
-  state.save.cash += totalEarnings;
+  state.save.cash = Math.max(0, state.save.cash + finalDelta);
   state.save.reputation += repGain;
   state.save.onboardingDone = true;
   state.save.stats.totalVictims += 1;
-  state.save.stats.totalEarned += totalEarnings;
-  if (totalEarnings > state.save.stats.bestShiftEarnings) {
-    state.save.stats.bestShiftEarnings = totalEarnings;
+  if (finalDelta > 0) {
+    state.save.stats.totalEarned += finalDelta;
+    if (finalDelta > state.save.stats.bestShiftEarnings) {
+      state.save.stats.bestShiftEarnings = finalDelta;
+    }
   }
   const newLevel = getPrestigeLevel(state.save.reputation);
   persist();
 
   let reviewText = '';
   let stars = 4;
-  if (uniqueRemoved.length === 0) {
+  if (finalDelta < 0) {
     stars = 5;
-    reviewText = '嘩，師傅居然一粒螺絲都冇偷，簡直係車房界清泉！不過你開門做生意唔賺錢點交租呀？';
+    reviewText = uniqueRemoved.length === 0
+      ? '師傅咁老實一粒螺絲都唔偷，架車又整得妥貼，不過我見到你計錯數蝕住做喎！'
+      : '架車整得好掂！係唔知點解師傅望住條數面都青晒，似乎仲蝕緊租金。';
   } else {
     const withLines = uniqueRemoved
       .map((id) => getPartDef(id))
@@ -607,7 +685,7 @@ function finalizeSafeReview() {
     }
   }
 
-  soundManager.playPartSuccess(totalEarnings >= 1000);
+  soundManager.playPartSuccess(finalDelta >= 600);
 
   shift.modal = {
     type: 'review',
@@ -615,9 +693,13 @@ function finalizeSafeReview() {
     stars,
     reviewText,
     removedCount: shift.removedPartIds.length,
-    baseEarnings,
+    honestFee,
+    operatingCost,
+    stolenCash,
+    netProfit,
     bonusEarnings,
-    totalEarnings,
+    finalDelta,
+    isLoss: finalDelta < 0,
     repGain,
     leveledUp: newLevel > prevLevel,
     newLevel,

@@ -20,7 +20,7 @@ export function mountChassisSelectView(container, sceneManager) {
       <div class="picker-top">
         <button type="button" class="chip-btn" id="picker-back-btn" aria-label="返回">←</button>
         <div class="picker-title-pill">
-          <h1>揀架起家戰車</h1>
+          <h1>揀架起家原裝車</h1>
         </div>
         <button type="button" class="chip-btn" id="picker-mute-btn" aria-label="開關音效">
           ${state.save.settings.muted ? '🔇' : '🔊'}
@@ -63,7 +63,7 @@ export function mountChassisSelectView(container, sceneManager) {
   function syncUi(playSfx = false) {
     const c = CHASSIS_LIST[activeIndex];
     root.querySelector('#picker-name').textContent = c.name;
-    root.querySelector('#picker-sub').textContent = `${c.refLabel} · ${c.rustStatus}`;
+    root.querySelector('#picker-sub').textContent = `${c.refLabel} · ${c.stockColorLabel}`;
     root.querySelector('#picker-perk').textContent = `✨ ${c.passiveText}`;
     root.querySelector('#picker-confirm-btn').textContent = `就揀「${c.name.replace(/「|」/g, '')}」！著車開工`;
 

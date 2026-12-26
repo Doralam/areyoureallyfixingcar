@@ -62,13 +62,13 @@ export function buildFirstPersonHands() {
   rightHand.position.copy(rPos);
 
   function update(dt, elapsedSec, pose = 'idle', progress01 = 0) {
-    if (pose === 'working') {
+    if (pose === 'working' || pose === 'repairing') {
       cloth.visible = false;
       wrench.visible = true;
-      const speed = 10 + progress01 * 18;
-      lTarget.set(-0.22, -0.22, -0.52);
-      rTarget.set(0.11 + Math.sin(elapsedSec * speed) * 0.025, -0.14 + Math.cos(elapsedSec * speed) * 0.02, -0.52);
-      rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.34;
+      const speed = pose === 'repairing' ? 8 : 10 + progress01 * 18;
+      lTarget.set(-0.24, -0.24, -0.54);
+      rTarget.set(0.14 + Math.sin(elapsedSec * speed) * 0.025, -0.18 + Math.cos(elapsedSec * speed) * 0.02, -0.54);
+      rightHand.rotation.z = 0.25 + Math.sin(elapsedSec * speed) * 0.3;
       rightHand.rotation.x = 0.18;
       leftHand.rotation.set(0.15, -0.2, -0.2);
     } else if (pose === 'caught') {

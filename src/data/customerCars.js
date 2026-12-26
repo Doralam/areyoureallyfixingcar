@@ -1,7 +1,7 @@
 import { CABIN_FATAL_IDS } from './parts.js';
 
 // Stage 1: 4 representative customer cars (1 per prestige level Lv.1-Lv.4).
-// Consistent single source of truth for HUD label, 3D model paint, plate, and customer.
+// Dual-objective economics: honestFee is ALWAYS lower than operatingCost so honest-only work loses money!
 export const CUSTOMER_CARS = [
   {
     id: 'jazz',
@@ -9,9 +9,12 @@ export const CUSTOMER_CARS = [
     level: 1,
     chassisRef: 'hatchback',
     defaultCustomer: 'uncle',
-    paint: '#4E92B8',
+    paint: '#2E86C1',
     accentColor: '#F97316',
     plateText: 'MK 888',
+    honestFee: 150,
+    operatingCost: 300,
+    repairs: ['radiator_steam', 'oil_hose_leak'],
     tagline: '旺角街車王・佛系阿叔買餸車',
     loadout: {
       frontBadge: 'red_emblem',
@@ -28,10 +31,13 @@ export const CUSTOMER_CARS = [
     level: 2,
     chassisRef: 'coupe',
     defaultCustomer: 'enthusiast',
-    paint: '#F6F1E6',
+    paint: '#F5F3EE',
     accentColor: '#1E1B18',
     plateText: 'HK 86',
     isPanda: true,
+    honestFee: 250,
+    operatingCost: 550,
+    repairs: ['battery_spark', 'blown_fuse_box'],
     tagline: '經典熊貓黑白・小心拓海紙杯！',
     loadout: {
       frontBadge: 'front_logo',
@@ -48,9 +54,12 @@ export const CUSTOMER_CARS = [
     level: 3,
     chassisRef: 'sport_sedan',
     defaultCustomer: 'rich_kid',
-    paint: '#8B95A1',
+    paint: '#9CA3AF',
     accentColor: '#DC2626',
     plateText: 'GT 35',
+    honestFee: 400,
+    operatingCost: 900,
+    repairs: ['radiator_steam', 'oil_hose_leak'],
     tagline: '東瀛戰神・富二代成日擰轉頭',
     loadout: {
       frontBadge: 'gtr_badge',
@@ -67,10 +76,13 @@ export const CUSTOMER_CARS = [
     level: 4,
     chassisRef: 'coupe',
     defaultCustomer: 'cctv',
-    paint: '#D62828',
+    paint: '#C81E1E',
     accentColor: '#FACC15',
     plateText: 'FA 24K',
     isExotic: true,
+    honestFee: 600,
+    operatingCost: 1400,
+    repairs: ['battery_spark', 'blown_fuse_box'],
     tagline: '頂級超跑・小心人肉 CCTV 假動作',
     loadout: {
       frontBadge: 'gold_horse_badge',
@@ -87,9 +99,6 @@ function pickOne(arr) {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-/**
- * Selects a customer car appropriate for current prestige level.
- */
 export function pickCustomerCar(prestigeLevel, activeChassisId) {
   const eligible = CUSTOMER_CARS.filter((c) => c.level <= prestigeLevel);
   if (eligible.length <= 1) return eligible[0] || CUSTOMER_CARS[0];
@@ -110,12 +119,17 @@ export function pickCustomerCar(prestigeLevel, activeChassisId) {
   return eligible[eligible.length - 1];
 }
 
-/**
- * Builds 10 non-overlapping 3D dismantle part slots across 3 camera views:
- * - front (4): headlight_left, headlight_right, frontBadge, engineBay
- * - wheel (3 = 7 hit targets): wheel_lugnut (5 individual bolts), brake_pads, exhaustPipe
- * - cabin (3): dashItem, cabinFloor, random cabin fatal red-line
- */
+export function buildShiftRepairs(customerCar) {
+  const taskIds = Array.isArray(customerCar.repairs) && customerCar.repairs.length > 0
+    ? customerCar.repairs
+    : ['radiator_steam', 'oil_hose_leak'];
+  return taskIds.map((taskId, repairIndex) => ({
+    repairIndex,
+    taskId,
+    fixed: false,
+  }));
+}
+
 export function buildShiftParts(customerCar) {
   const { loadout } = customerCar;
   const cabinFatal = pickOne(CABIN_FATAL_IDS);
