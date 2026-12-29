@@ -18,66 +18,116 @@ export function buildFirstPersonHands() {
 
   function makeArm(sideSign) {
     const g = new THREE.Group();
+    const darkSlate = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
+    const trimOrange = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.6 });
+    const palmMat = new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.85 });
+
     const sleeve = new THREE.Mesh(new RoundedBoxGeometry(0.11, 0.11, 0.34, 3, 0.03), sleeveMat);
     sleeve.position.set(0, 0, 0.18);
-    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.12, 0.06, 2, 0.02), new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.8 }));
+    const sleeveStripe = new THREE.Mesh(new RoundedBoxGeometry(0.116, 0.025, 0.24, 1, 0.008), trimOrange);
+    sleeveStripe.position.set(0, 0.044, 0.18);
+    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.12, 0.12, 0.06, 2, 0.02), darkSlate);
     cuff.position.set(0, 0, 0.02);
+    const strap = new THREE.Mesh(new RoundedBoxGeometry(0.128, 0.036, 0.035, 1, 0.008), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 }));
+    strap.position.set(0, 0.046, 0.015);
     const hand = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.08, 0.13, 3, 0.03), gloveMat);
     hand.position.set(sideSign * 0.01, 0, -0.06);
-    g.add(sleeve, cuff, hand);
+    const knuckle = new THREE.Mesh(new RoundedBoxGeometry(0.092, 0.026, 0.042, 2, 0.01), darkSlate);
+    knuckle.position.set(sideSign * 0.01, 0.036, -0.085);
+    const palmGrip = new THREE.Mesh(new RoundedBoxGeometry(0.088, 0.02, 0.09, 1, 0.008), palmMat);
+    palmGrip.position.set(sideSign * 0.01, -0.036, -0.065);
+    const thumb = new THREE.Mesh(new RoundedBoxGeometry(0.036, 0.036, 0.075, 2, 0.014), gloveMat);
+    thumb.position.set(-sideSign * 0.048, -0.005, -0.075);
+    thumb.rotation.y = sideSign * 0.45;
+    g.add(sleeve, sleeveStripe, cuff, strap, hand, knuckle, palmGrip, thumb);
     return g;
   }
 
-  // Left hand + yellow wiping cloth
+  // Left hand + layered yellow microfiber wiping cloth (2 folds)
   const leftHand = makeArm(-1);
-  const cloth = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.04, 0.16, 3, 0.02), clothMat);
+  const cloth = new THREE.Group();
   cloth.position.set(0.02, 0.04, -0.1);
   cloth.rotation.y = 0.35;
+  const clothBottom = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.025, 0.16, 3, 0.012), clothMat);
+  const clothFold = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.022, 0.11, 3, 0.01), new THREE.MeshStandardMaterial({ color: 0xfde047, roughness: 0.9 }));
+  clothFold.position.set(0.012, 0.02, -0.015);
+  clothFold.rotation.y = -0.18;
+  const clothCrease = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.012, 0.016), new THREE.MeshStandardMaterial({ color: 0xca8a04, roughness: 0.95 }));
+  clothCrease.position.set(0.01, 0.03, 0.02);
+  cloth.add(clothBottom, clothFold, clothCrease);
   leftHand.add(cloth);
   root.add(leftHand);
 
   // Right hand + steel ratchet wrench / cordless silent power drill
   const rightHand = makeArm(1);
+  const darkGripMat = new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.72 });
   const wrench = new THREE.Group();
   wrench.position.set(-0.02, 0.03, -0.12);
-  const handle = new THREE.Mesh(new RoundedBoxGeometry(0.035, 0.025, 0.26, 2, 0.01), steelMat);
+  const handle = new THREE.Mesh(new RoundedBoxGeometry(0.036, 0.024, 0.26, 2, 0.01), steelMat);
   handle.position.z = -0.06;
   const grip = new THREE.Mesh(
-    new RoundedBoxGeometry(0.045, 0.035, 0.11, 2, 0.01),
-    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.5 }),
+    new RoundedBoxGeometry(0.046, 0.036, 0.11, 2, 0.012),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.48 }),
   );
   grip.position.z = 0.04;
-  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.03, 12), steelMat);
+  for (const gz of [0.01, 0.04, 0.07]) {
+    const rib = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.012), darkGripMat);
+    rib.position.z = gz;
+    wrench.add(rib);
+  }
+  const head = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.042, 0.034, 16), steelMat);
   head.position.set(0, 0, -0.18);
-  wrench.add(handle, grip, head);
+  const dirSwitch = new THREE.Mesh(new RoundedBoxGeometry(0.022, 0.018, 0.036, 1, 0.006), darkGripMat);
+  dirSwitch.position.set(0, 0.022, -0.18);
+  const socketCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.048, 12), new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.88, roughness: 0.2 }));
+  socketCollar.position.set(0, -0.032, -0.18);
+  wrench.add(handle, grip, head, dirSwitch, socketCollar);
   wrench.visible = false;
   rightHand.add(wrench);
 
   const drillGroup = new THREE.Group();
   drillGroup.position.set(-0.02, 0.05, -0.12);
   const drillBody = new THREE.Mesh(
-    new RoundedBoxGeometry(0.075, 0.085, 0.19, 3, 0.022),
+    new RoundedBoxGeometry(0.078, 0.088, 0.19, 3, 0.022),
     new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.34, metalness: 0.25 }),
   );
   drillBody.position.set(0, 0.035, -0.04);
+  for (const vz of [-0.01, -0.035, -0.06]) {
+    const vent = new THREE.Mesh(new THREE.BoxGeometry(0.082, 0.014, 0.012), darkGripMat);
+    vent.position.set(0, 0.045, vz);
+    drillGroup.add(vent);
+  }
   const drillGrip = new THREE.Mesh(
     new RoundedBoxGeometry(0.048, 0.12, 0.06, 2, 0.016),
-    new THREE.MeshStandardMaterial({ color: 0x27272a, roughness: 0.72 }),
+    darkGripMat,
   );
   drillGrip.position.set(0, -0.04, 0.02);
   drillGrip.rotation.x = 0.22;
+  const trigger = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.032, 0.024), new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.4 }));
+  trigger.position.set(0, -0.012, -0.016);
+  const ledBezel = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.015, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe }));
+  ledBezel.rotation.x = Math.PI / 2;
+  ledBezel.position.set(0, -0.004, -0.13);
   const drillBattery = new THREE.Mesh(
-    new RoundedBoxGeometry(0.072, 0.048, 0.095, 2, 0.012),
+    new RoundedBoxGeometry(0.074, 0.048, 0.095, 2, 0.012),
     new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55 }),
   );
   drillBattery.position.set(0, -0.1, 0.04);
-  const drillChuck = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.034, 0.055, 10), steelMat);
+  for (let i = 0; i < 3; i += 1) {
+    const pip = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.008, 0.008), new THREE.MeshBasicMaterial({ color: i < 2 ? 0x22c55e : 0xfacc15 }));
+    pip.position.set(-0.018 + i * 0.018, -0.095, 0.09);
+    drillGroup.add(pip);
+  }
+  const drillChuck = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.036, 0.06, 12), darkGripMat);
   drillChuck.rotation.x = Math.PI / 2;
   drillChuck.position.set(0, 0.035, -0.16);
-  const drillBit = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.12, 6), steelMat);
+  const chuckRing = new THREE.Mesh(new THREE.TorusGeometry(0.03, 0.006, 6, 12), steelMat);
+  chuckRing.position.set(0, 0.035, -0.165);
+  drillChuck.add(chuckRing);
+  const drillBit = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.01, 0.125, 6), steelMat);
   drillBit.rotation.x = Math.PI / 2;
-  drillBit.position.set(0, 0.035, -0.24);
-  drillGroup.add(drillBody, drillGrip, drillBattery, drillChuck, drillBit);
+  drillBit.position.set(0, 0.035, -0.242);
+  drillGroup.add(drillBody, drillGrip, trigger, ledBezel, drillBattery, drillChuck, drillBit);
   drillGroup.visible = false;
   rightHand.add(drillGroup);
 

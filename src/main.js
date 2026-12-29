@@ -238,6 +238,7 @@ function animate(ts) {
   }
   playParams.beatPulse = soundManager.getBeatPulse();
   sceneManager.update(dtSec, elapsedSec, playParams);
+  if (playController && playController.syncMarkers) playController.syncMarkers();
   window.requestAnimationFrame(animate);
 }
 window.requestAnimationFrame(animate);

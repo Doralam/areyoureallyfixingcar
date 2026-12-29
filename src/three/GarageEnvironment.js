@@ -23,6 +23,30 @@ export function buildGarageEnvironment() {
   floor.receiveShadow = true;
   group.add(floor);
 
+  // Yellow/black safety bay corner markings & recessed slatted drain grate
+  const bayYellowMat = new THREE.MeshBasicMaterial({ color: 0xeab308 });
+  const bayDarkMat = new THREE.MeshBasicMaterial({ color: 0x26262a });
+  for (const sx of [-1, 1]) {
+    for (const sz of [-1, 1]) {
+      const lx = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.008, 0.09), bayYellowMat);
+      lx.position.set(sx * 1.48, 0.004, sz * 2.15);
+      const lz = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.008, 0.85), bayYellowMat);
+      lz.position.set(sx * 1.92, 0.004, sz * 1.76);
+      group.add(lx, lz);
+    }
+  }
+  const grateFrame = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.008, 0.44), bayDarkMat);
+  grateFrame.position.set(1.38, 0.003, 0.45);
+  group.add(grateFrame);
+  for (let i = -3; i <= 3; i += 1) {
+    const slat = new THREE.Mesh(
+      new THREE.BoxGeometry(0.055, 0.012, 0.36),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.38 }),
+    );
+    slat.position.set(1.38 + i * 0.11, 0.005, 0.45);
+    group.add(slat);
+  }
+
   const wallTex = createTileWallTexture();
   const wallMat = new THREE.MeshStandardMaterial({
     map: wallTex,
@@ -30,6 +54,9 @@ export function buildGarageEnvironment() {
     metalness: 0.02,
     side: THREE.FrontSide,
   });
+  const pipeMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.72, roughness: 0.34 });
+  const baseTrimMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.78 });
+  const steelToolMat = new THREE.MeshStandardMaterial({ color: 0xd4d4d8, metalness: 0.85, roughness: 0.24 });
 
   // Back cutaway wall (single-sided inward facing, pushed far back to z = -5.2)
   const backWallGroup = new THREE.Group();
@@ -37,6 +64,21 @@ export function buildGarageEnvironment() {
   backWall.position.set(0.3, 2.3, -5.2);
   backWall.receiveShadow = true;
   backWallGroup.add(backWall);
+
+  // Back wall baseboard & horizontal conduit pipe with brackets
+  const backBase = new THREE.Mesh(new THREE.BoxGeometry(13.8, 0.18, 0.06), baseTrimMat);
+  backBase.position.set(0.3, 0.09, -5.17);
+  backWallGroup.add(backBase);
+
+  const backPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 13.4, 10), pipeMat);
+  backPipe.rotation.z = Math.PI / 2;
+  backPipe.position.set(0.3, 3.85, -5.12);
+  backWallGroup.add(backPipe);
+  for (const bx of [-4.2, -1.6, 1.0, 3.6]) {
+    const brk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.1), bayDarkMat);
+    brk.position.set(bx, 3.85, -5.14);
+    backWallGroup.add(brk);
+  }
 
   // Back wall signboard & calendar
   const signMesh = new THREE.Mesh(
@@ -57,6 +99,92 @@ export function buildGarageEnvironment() {
   calendar.position.set(2.15, 2.6, -5.15);
   backWallGroup.add(calendar);
 
+  // Vintage round HK wall clock (above-right of signboard)
+  const clockGroup = new THREE.Group();
+  clockGroup.position.set(3.45, 3.28, -5.11);
+  const clockRim = new THREE.Mesh(new THREE.TorusGeometry(0.28, 0.036, 10, 24), new THREE.MeshStandardMaterial({ color: 0x2f6857, roughness: 0.36 }));
+  const clockFace = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.03, 24), new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.7 }));
+  clockFace.rotation.x = Math.PI / 2;
+  const hourHand = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.13, 0.02), bayDarkMat);
+  hourHand.position.set(-0.025, 0.045, 0.022);
+  hourHand.rotation.z = 0.52;
+  const minHand = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.18, 0.02), new THREE.MeshBasicMaterial({ color: 0xb91c1c }));
+  minHand.position.set(0.06, 0.04, 0.026);
+  minHand.rotation.z = -1.0;
+  clockGroup.add(clockRim, clockFace, hourHand, minHand);
+  backWallGroup.add(clockGroup);
+
+  // Pegboard tool rack mounted above workbench
+  const pegGroup = new THREE.Group();
+  pegGroup.position.set(0.58, 1.85, -5.14);
+  const pegBoard = new THREE.Mesh(
+    new RoundedBoxGeometry(1.75, 0.86, 0.04, 1, 0.01),
+    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.72, metalness: 0.25 }),
+  );
+  pegGroup.add(pegBoard);
+  for (let i = 0; i < 4; i += 1) {
+    const wx = -0.68 + i * 0.14;
+    const len = 0.28 + i * 0.055;
+    const wrench = new THREE.Mesh(new THREE.BoxGeometry(0.035, len, 0.02), steelToolMat);
+    wrench.position.set(wx, 0.12 - len * 0.2, 0.032);
+    const jaw = new THREE.Mesh(new THREE.TorusGeometry(0.036, 0.012, 6, 12, Math.PI * 1.4), steelToolMat);
+    jaw.position.set(wx, 0.12 + len * 0.3, 0.032);
+    pegGroup.add(wrench, jaw);
+  }
+  const sdColors = [0xdc2626, 0xf59e0b, 0x2563eb];
+  for (let i = 0; i < 3; i += 1) {
+    const sx = 0.06 + i * 0.14;
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 10), new THREE.MeshStandardMaterial({ color: sdColors[i], roughness: 0.45 }));
+    handle.position.set(sx, 0.16, 0.034);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.22, 8), steelToolMat);
+    shaft.position.set(sx, -0.02, 0.034);
+    pegGroup.add(handle, shaft);
+  }
+  // Hanging pliers
+  const plierL = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.24, 0.02), new THREE.MeshStandardMaterial({ color: 0xea580c }));
+  plierL.position.set(0.56, 0.02, 0.034);
+  plierL.rotation.z = -0.14;
+  const plierR = plierL.clone();
+  plierR.position.x = 0.63;
+  plierR.rotation.z = 0.14;
+  pegGroup.add(plierL, plierR);
+  backWallGroup.add(pegGroup);
+
+  // Upper wooden shelf with motor oil jugs & WD-40 aerosol cans
+  const shelfGroup = new THREE.Group();
+  shelfGroup.position.set(-2.65, 2.25, -4.92);
+  const shelfPlank = new THREE.Mesh(
+    new RoundedBoxGeometry(1.6, 0.07, 0.46, 2, 0.015),
+    new THREE.MeshStandardMaterial({ color: 0x785233, roughness: 0.72 }),
+  );
+  shelfGroup.add(shelfPlank);
+  for (const bx of [-0.62, 0.62]) {
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.24, 0.34), bayDarkMat);
+    br.position.set(bx, -0.14, -0.05);
+    shelfGroup.add(br);
+  }
+  for (const [ox, col] of [[-0.5, 0xfacc15], [-0.22, 0xdc2626], [0.06, 0x2563eb]]) {
+    const jug = new THREE.Mesh(
+      new RoundedBoxGeometry(0.18, 0.3, 0.14, 2, 0.025),
+      new THREE.MeshStandardMaterial({ color: col, roughness: 0.36 }),
+    );
+    jug.position.set(ox, 0.185, 0);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 10), bayDarkMat);
+    cap.position.set(ox - 0.04, 0.355, 0);
+    shelfGroup.add(jug, cap);
+  }
+  for (const cx of [0.36, 0.56]) {
+    const can = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.052, 0.052, 0.24, 12),
+      new THREE.MeshStandardMaterial({ color: 0x1d4ed8, roughness: 0.28, metalness: 0.45 }),
+    );
+    can.position.set(cx, 0.155, 0.02);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.054, 0.054, 0.08, 12), new THREE.MeshStandardMaterial({ color: 0xfacc15 }));
+    band.position.set(cx, 0.17, 0.02);
+    shelfGroup.add(can, band);
+  }
+  backWallGroup.add(shelfGroup);
+
   // Wooden workbench against back wall
   const woodTex = createWoodTexture('#8D613C');
   const benchGroup = new THREE.Group();
@@ -69,6 +197,30 @@ export function buildGarageEnvironment() {
   benchTop.castShadow = true;
   benchTop.receiveShadow = true;
   benchGroup.add(benchTop);
+
+  // Lower bench shelf + stored oil jugs
+  const benchLower = new THREE.Mesh(
+    new RoundedBoxGeometry(2.48, 0.06, 0.68, 1, 0.015),
+    new THREE.MeshStandardMaterial({ map: woodTex, roughness: 0.78 }),
+  );
+  benchLower.position.y = 0.28;
+  benchGroup.add(benchLower);
+  for (const [jx, col] of [[-0.62, 0xea580c], [-0.36, 0x0f766e], [0.42, 0xfacc15]]) {
+    const j = new THREE.Mesh(new RoundedBoxGeometry(0.2, 0.34, 0.16, 2, 0.025), new THREE.MeshStandardMaterial({ color: col, roughness: 0.4 }));
+    j.position.set(jx, 0.48, 0.05);
+    benchGroup.add(j);
+  }
+
+  // Heavy blue steel bench vise
+  const viseMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.62, roughness: 0.32 });
+  const viseBase = new THREE.Mesh(new RoundedBoxGeometry(0.24, 0.1, 0.22, 2, 0.015), viseMat);
+  viseBase.position.set(-1.12, 0.96, 0.22);
+  const viseJaw = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.14, 0.08, 1, 0.01), viseMat);
+  viseJaw.position.set(-1.12, 1.05, 0.3);
+  const viseBar = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 8), steelToolMat);
+  viseBar.rotation.z = Math.PI / 2;
+  viseBar.position.set(-1.12, 0.99, 0.38);
+  benchGroup.add(viseBase, viseJaw, viseBar);
 
   for (const lx of [-1.18, 1.18]) {
     for (const lz of [-0.32, 0.32]) {
@@ -152,6 +304,15 @@ export function buildGarageEnvironment() {
   leftWall.receiveShadow = true;
   leftWallGroup.add(leftWall);
 
+  // Left wall baseboard & conduit pipe
+  const leftBase = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 13.8), baseTrimMat);
+  leftBase.position.set(-5.77, 0.09, 0.35);
+  leftWallGroup.add(leftBase);
+  const leftPipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 13.4, 10), pipeMat);
+  leftPipe.rotation.x = Math.PI / 2;
+  leftPipe.position.set(-5.72, 3.85, 0.35);
+  leftWallGroup.add(leftPipe);
+
   const poster1 = new THREE.Mesh(
     new THREE.PlaneGeometry(1.05, 1.3),
     new THREE.MeshStandardMaterial({
@@ -171,24 +332,64 @@ export function buildGarageEnvironment() {
   poster1.position.set(-5.74, 2.45, -1.35);
   leftWallGroup.add(poster1);
 
-  // Red rolling toolbox pushed against left wall
+  const poster2 = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.0, 1.25),
+    new THREE.MeshStandardMaterial({
+      map: createPosterTexture(
+        [
+          { text: '現金八折', big: true, color: '#B91C1C' },
+          { text: '唔包手尾', big: true },
+          { text: '離閘恕不負責', color: '#334155' },
+        ],
+        '#E0F2FE',
+      ),
+      roughness: 0.78,
+    }),
+  );
+  poster2.rotation.y = Math.PI / 2;
+  poster2.position.set(-5.74, 2.42, 0.45);
+  leftWallGroup.add(poster2);
+
+  // Red rolling toolbox pushed against left wall (casters, drawer seams, lock, top rubber mat & sockets)
   const toolbox = new THREE.Group();
   toolbox.position.set(-4.75, 0, -2.25);
   toolbox.rotation.y = 0.28;
   const redMat = new THREE.MeshStandardMaterial({ color: 0xc2332a, roughness: 0.36, metalness: 0.35 });
-  const chestBody = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.88, 0.56, 3, 0.03), redMat);
+  for (const cx of [-0.36, 0.36]) {
+    for (const cz of [-0.2, 0.2]) {
+      const caster = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.04, 12), bayDarkMat);
+      caster.rotation.z = Math.PI / 2;
+      caster.position.set(cx, 0.055, cz);
+      toolbox.add(caster);
+    }
+  }
+  const chestBody = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.86, 0.56, 3, 0.03), redMat);
   chestBody.position.y = 0.52;
   chestBody.castShadow = true;
   chestBody.receiveShadow = true;
   toolbox.add(chestBody);
+  const topMat = new THREE.Mesh(new RoundedBoxGeometry(0.9, 0.03, 0.51, 1, 0.01), bayDarkMat);
+  topMat.position.y = 0.96;
+  toolbox.add(topMat);
+  for (const sx of [-0.22, -0.1, 0.02]) {
+    const sock = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.075, 10), steelToolMat);
+    sock.position.set(sx, 1.0, 0.04);
+    toolbox.add(sock);
+  }
   for (const dy of [0.24, 0.45, 0.66, 0.82]) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.012, 0.015), bayDarkMat);
+    seam.position.set(0, dy + 0.07, 0.285);
     const handle = new THREE.Mesh(
       new THREE.BoxGeometry(0.76, 0.03, 0.04),
       new THREE.MeshStandardMaterial({ color: 0xd9d9d9, metalness: 0.78, roughness: 0.24 }),
     );
     handle.position.set(0, dy, 0.295);
-    toolbox.add(handle);
+    toolbox.add(seam, handle);
   }
+  const lockCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.02, 10), steelToolMat);
+  lockCyl.rotation.x = Math.PI / 2;
+  lockCyl.position.set(0.36, 0.9, 0.285);
+  toolbox.add(lockCyl);
   leftWallGroup.add(toolbox);
 
   // Stacked spare tires (far back-left corner)
@@ -219,6 +420,31 @@ export function buildGarageEnvironment() {
     }
   }
   leftWallGroup.add(stool);
+
+  // Blue hydraulic floor jack tucked along left wall
+  const jackGroup = new THREE.Group();
+  jackGroup.position.set(-4.2, 0, 0.9);
+  jackGroup.rotation.y = 0.4;
+  const jackBlueMat = new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.55, roughness: 0.34 });
+  const jackBody = new THREE.Mesh(new RoundedBoxGeometry(0.32, 0.11, 0.72, 2, 0.02), jackBlueMat);
+  jackBody.position.y = 0.09;
+  jackBody.castShadow = true;
+  const jackArm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.46), jackBlueMat);
+  jackArm.position.set(0, 0.18, 0.06);
+  jackArm.rotation.x = -0.22;
+  const jackPad = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.04, 14), steelToolMat);
+  jackPad.position.set(0, 0.25, 0.24);
+  const jackHandle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1.05, 8), steelToolMat);
+  jackHandle.position.set(0, 0.52, -0.45);
+  jackHandle.rotation.x = -0.32;
+  jackGroup.add(jackBody, jackArm, jackPad, jackHandle);
+  for (const [wx, wz, wr] of [[-0.18, 0.26, 0.055], [0.18, 0.26, 0.055], [-0.17, -0.26, 0.042], [0.17, -0.26, 0.042]]) {
+    const jw = new THREE.Mesh(new THREE.CylinderGeometry(wr, wr, 0.04, 12), bayDarkMat);
+    jw.rotation.z = Math.PI / 2;
+    jw.position.set(wx, wr, wz);
+    jackGroup.add(jw);
+  }
+  leftWallGroup.add(jackGroup);
 
   group.add(leftWallGroup);
 

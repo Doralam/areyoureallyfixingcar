@@ -51,16 +51,81 @@ export function buildCrashDiorama(customerCar, crashKind = 'brakes') {
     stage.add(dash);
   }
 
-  // Stylized Hong Kong backdrop buildings
+  // Road edge line + pedestrian railings
+  const edgeLine = new THREE.Mesh(new THREE.BoxGeometry(20, 0.02, 0.1), new THREE.MeshBasicMaterial({ color: isNight ? 0x64748b : 0xf8fafc }));
+  edgeLine.position.set(0, 0.014, -1.78);
+  stage.add(edgeLine);
+
+  const railMat = new THREE.MeshStandardMaterial({ color: isNight ? 0x64748b : 0x94a3b8, metalness: 0.55, roughness: 0.35 });
+  for (let rx = -7.2; rx <= 7.2; rx += 1.8) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.72, 0.07), railMat);
+    post.position.set(rx, 0.42, -2.02);
+    stage.add(post);
+  }
+  const topRail = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.06, 0.06), railMat);
+  topRail.position.set(0, 0.74, -2.02);
+  const midRail = new THREE.Mesh(new THREE.BoxGeometry(15.2, 0.05, 0.05), railMat);
+  midRail.position.set(0, 0.44, -2.02);
+  stage.add(topRail, midRail);
+
+  // Stylized Hong Kong backdrop buildings with window grids, rooftop tanks/AC units & vertical signs
   const bldgColors = isNight ? [0x1e293b, 0x0f172a, 0x334155] : [0xdcc6a8, 0xa8c3b8, 0xe7d2b5];
+  const winLitMat = new THREE.MeshBasicMaterial({ color: isNight ? 0xfef08a : 0x475569 });
+  const winDarkMat = new THREE.MeshBasicMaterial({ color: isNight ? 0x0f172a : 0x7c8b99 });
+  const acMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.6 });
   for (let i = 0; i < 6; i += 1) {
-    const h = 2.6 + (i % 3) * 1.1;
+    const h = 2.8 + (i % 3) * 1.15;
+    const bx = -6.5 + i * 2.6;
+    const bGroup = new THREE.Group();
+    bGroup.position.set(bx, 0, -4.1);
     const b = new THREE.Mesh(
       new THREE.BoxGeometry(2.2, h, 1.2),
       new THREE.MeshStandardMaterial({ color: bldgColors[i % bldgColors.length], roughness: 0.85 }),
     );
-    b.position.set(-6.5 + i * 2.6, h * 0.5, -4.1);
-    stage.add(b);
+    b.position.y = h * 0.5;
+    bGroup.add(b);
+    const parapet = new THREE.Mesh(new THREE.BoxGeometry(2.28, 0.14, 1.28), new THREE.MeshStandardMaterial({ color: isNight ? 0x475569 : 0x8c7b68, roughness: 0.8 }));
+    parapet.position.y = h + 0.07;
+    bGroup.add(parapet);
+    const rows = Math.floor(h / 0.85);
+    for (let r = 0; r < rows; r += 1) {
+      for (const wx of [-0.62, 0, 0.62]) {
+        const isLit = (i + r + Math.round(wx * 2)) % 2 === 0;
+        const win = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.44, 0.04), isLit ? winLitMat : winDarkMat);
+        win.position.set(wx, 0.72 + r * 0.8, 0.61);
+        bGroup.add(win);
+      }
+    }
+    if (i % 2 === 0) {
+      const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.58, 12), acMat);
+      tank.position.set(-0.42, h + 0.42, -0.1);
+      bGroup.add(tank);
+    } else {
+      const ac = new THREE.Mesh(new RoundedBoxGeometry(0.55, 0.38, 0.38, 1, 0.03), acMat);
+      ac.position.set(0.45, h + 0.32, 0);
+      bGroup.add(ac);
+    }
+    stage.add(bGroup);
+  }
+
+  // 3 iconic HK vertical hanging neon/shop signs
+  const signSpecs = [
+    { x: -3.2, y: 2.35, z: -3.1, bg: 0xdc2626, stripe: 0xfef08a },
+    { x: 0.4, y: 2.75, z: -3.05, bg: 0x0ea5e9, stripe: 0xf8fafc },
+    { x: 3.8, y: 2.2, z: -3.12, bg: 0x16a34a, stripe: 0xfacc15 },
+  ];
+  for (const sp of signSpecs) {
+    const sg = new THREE.Group();
+    sg.position.set(sp.x, sp.y, sp.z);
+    const panel = new THREE.Mesh(
+      new RoundedBoxGeometry(0.42, 1.28, 0.14, 1, 0.02),
+      new THREE.MeshStandardMaterial({ color: sp.bg, emissive: isNight ? sp.bg : 0x000000, emissiveIntensity: isNight ? 0.85 : 0 }),
+    );
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.96, 0.16), new THREE.MeshBasicMaterial({ color: sp.stripe }));
+    const brace = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.56), railMat);
+    brace.position.set(0, 0.32, -0.32);
+    sg.add(panel, stripe, brace);
+    stage.add(sg);
   }
 
   // Build ACTUAL crashed customer car oriented facing -X (right->left so front-right wheel faces camera +Z!)
@@ -116,6 +181,13 @@ export function buildCrashDiorama(customerCar, crashKind = 'brakes') {
     );
     bush.position.y = 1.05;
     planterGroup.add(box, brickBand, bush);
+    for (const [fx, fy, fz, fc] of [[-0.25, 1.32, -0.5, 0xfb7185], [0.18, 1.34, 0.15, 0xfde047], [-0.1, 1.36, 0.58, 0xfb923c], [0.22, 1.3, -0.2, 0xf472b6]]) {
+      const tuft = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.85 }));
+      tuft.position.set(fx, fy - 0.12, fz);
+      const flower = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 8), new THREE.MeshBasicMaterial({ color: fc }));
+      flower.position.set(fx + 0.06, fy + 0.02, fz);
+      planterGroup.add(tuft, flower);
+    }
     planterGroup.position.set(-2.9, 0, 0);
     stage.add(planterGroup);
 

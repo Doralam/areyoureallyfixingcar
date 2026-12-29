@@ -27,23 +27,38 @@ export function buildCustomer3D(customerDef, variant = null) {
   const shoeMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.7 });
   const browMat = new THREE.MeshStandardMaterial({ color: 0x161210, roughness: 0.7 });
 
-  // Legs
+  // Legs + layered sneakers (white midsole, toe cap & tongue)
+  const beltMat = new THREE.MeshStandardMaterial({ color: 0x26201c, roughness: 0.5 });
+  const buckleMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.88, roughness: 0.22 });
   for (const lx of [-0.12, 0.12]) {
     const leg = new THREE.Mesh(new RoundedBoxGeometry(0.16, 0.62, 0.17, 2, 0.04), pantsMat);
     leg.position.set(lx, 0.36, 0);
     leg.castShadow = true;
     root.add(leg);
-    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.1, 0.26, 2, 0.03), shoeMat);
-    shoe.position.set(lx, 0.05, 0.05);
+    const shoe = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.085, 0.26, 2, 0.028), shoeMat);
+    shoe.position.set(lx, 0.068, 0.05);
     shoe.castShadow = true;
-    root.add(shoe);
+    const midsole = new THREE.Mesh(new RoundedBoxGeometry(0.178, 0.032, 0.272, 1, 0.01), whiteMat);
+    midsole.position.set(lx, 0.016, 0.05);
+    const toeCap = new THREE.Mesh(new RoundedBoxGeometry(0.15, 0.042, 0.075, 2, 0.016), whiteMat);
+    toeCap.position.set(lx, 0.045, 0.148);
+    const tongue = new THREE.Mesh(new RoundedBoxGeometry(0.1, 0.055, 0.04, 1, 0.01), accentMat);
+    tongue.position.set(lx, 0.115, 0.09);
+    root.add(shoe, midsole, toeCap, tongue);
   }
 
-  // Torso + distinct shirt details
+  // Torso + belt + buckle + neck cylinder
   const torso = new THREE.Mesh(new RoundedBoxGeometry(0.48, 0.56, 0.28, 3, 0.07), shirtMat);
   torso.position.y = 0.94;
   torso.castShadow = true;
   root.add(torso);
+  const belt = new THREE.Mesh(new RoundedBoxGeometry(0.495, 0.055, 0.296, 1, 0.012), beltMat);
+  belt.position.y = 0.68;
+  const buckle = new THREE.Mesh(new RoundedBoxGeometry(0.09, 0.064, 0.028, 1, 0.008), buckleMat);
+  buckle.position.set(0, 0.68, 0.152);
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.11, 0.12, 12), skinMat);
+  neck.position.set(0, 1.24, 0);
+  root.add(belt, buckle, neck);
 
   if (shirtStyle === 'tank') {
     const skinNeck = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.04), skinMat);
@@ -144,18 +159,34 @@ export function buildCustomer3D(customerDef, variant = null) {
     root.add(strap, pouch);
   }
 
-  // Arms pivot group
+  // Arms pivot group with cuffs, rounded hands, thumbs & wristwatch
   const armsGroup = new THREE.Group();
   armsGroup.position.set(0, 1.16, 0.05);
   const armMat = shirtStyle === 'tank' || shirtStyle === 'knit_vest' ? skinMat : shirtMat;
-  const leftArm = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.42, 0.14, 2, 0.04), armMat);
-  leftArm.position.set(-0.29, -0.14, 0.12);
-  leftArm.rotation.x = -0.92;
-  leftArm.castShadow = true;
-  const rightArm = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.42, 0.14, 2, 0.04), armMat);
-  rightArm.position.set(0.29, -0.14, 0.12);
-  rightArm.rotation.x = -0.92;
-  rightArm.castShadow = true;
+  function makeCustArm(sideSign) {
+    const a = new THREE.Mesh(new RoundedBoxGeometry(0.14, 0.42, 0.14, 2, 0.04), armMat);
+    a.position.set(sideSign * 0.29, -0.14, 0.12);
+    a.rotation.x = -0.92;
+    a.castShadow = true;
+    const cuff = new THREE.Mesh(new RoundedBoxGeometry(0.152, 0.048, 0.152, 1, 0.012), armMat === skinMat ? skinMat : whiteMat);
+    cuff.position.y = -0.16;
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.072, 10, 10), skinMat);
+    hand.position.y = -0.23;
+    const thumb = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 8), skinMat);
+    thumb.position.set(-sideSign * 0.056, -0.22, 0.032);
+    a.add(cuff, hand, thumb);
+    if (sideSign < 0) {
+      const watchBand = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.028, 12), darkMat);
+      watchBand.position.y = -0.19;
+      const watchDial = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.015, 10), buckleMat);
+      watchDial.rotation.x = Math.PI / 2;
+      watchDial.position.set(0, -0.19, 0.072);
+      a.add(watchBand, watchDial);
+    }
+    return a;
+  }
+  const leftArm = makeCustArm(-1);
+  const rightArm = makeCustArm(1);
   armsGroup.add(leftArm, rightArm);
 
   if (accessoryStyle === 'gold_chain') {
@@ -258,6 +289,26 @@ export function buildCustomer3D(customerDef, variant = null) {
   head.castShadow = true;
   headPivot.add(head);
 
+  // 3D ears, nose & subtle warm cheek blush
+  const earGeo = new THREE.SphereGeometry(0.068, 10, 10);
+  for (const sx of [-1, 1]) {
+    const ear = new THREE.Mesh(earGeo, skinMat);
+    ear.scale.set(0.55, 1.0, 0.72);
+    ear.position.set(sx * 0.235, 0.0, -0.02);
+    headPivot.add(ear);
+  }
+  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.04, 10, 10), skinMat);
+  nose.scale.set(0.95, 0.85, 1.15);
+  nose.position.set(0, -0.032, 0.215);
+  headPivot.add(nose);
+  const blushMat = new THREE.MeshBasicMaterial({ color: 0xfb7185, transparent: true, opacity: 0.32 });
+  for (const sx of [-1, 1]) {
+    const blush = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.012, 12), blushMat);
+    blush.rotation.x = Math.PI / 2;
+    blush.position.set(sx * 0.145, -0.055, 0.205);
+    headPivot.add(blush);
+  }
+
   // Varied Hairstyles / Hats (kept clear above eyebrows y = 0.088..0.145)
   if (hairStyle === 'balding') {
     for (const sx of [-0.21, 0.21]) {
@@ -348,9 +399,10 @@ export function buildCustomer3D(customerDef, variant = null) {
     headPivot.add(hair);
   }
 
-  // Expressive white sclera eyes + movable pupils
+  // Expressive white sclera eyes + movable pupils with specular catchlights
   const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const pupilMat = new THREE.MeshBasicMaterial({ color: propType === 'cctv' ? 0xdc2626 : 0x161210 });
+  const catchMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
   const leftPupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), pupilMat);
   const rightPupil = new THREE.Mesh(new THREE.SphereGeometry(0.032, 10, 10), pupilMat);
 
@@ -358,6 +410,9 @@ export function buildCustomer3D(customerDef, variant = null) {
     const sclera = new THREE.Mesh(new THREE.SphereGeometry(0.058, 12, 12), scleraMat);
     sclera.position.set(ex, 0.02, 0.195);
     headPivot.add(sclera);
+    const catchlight = new THREE.Mesh(new THREE.SphereGeometry(0.011, 6, 6), catchMat);
+    catchlight.position.set(0.011, 0.012, 0.025);
+    pupil.add(catchlight);
     pupil.position.set(ex, 0.02, 0.244);
     headPivot.add(pupil);
   }
