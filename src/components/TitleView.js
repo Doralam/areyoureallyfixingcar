@@ -1,6 +1,7 @@
 import { CHASSIS_LIST } from '../data/chassis.js';
 import { hasExistingSave } from '../utils/storage.js';
 import { canAffordAnyShopItem } from '../data/shop.js';
+import { soundManager } from '../audio/SoundManager.js';
 import {
   getState,
   getActiveChassisMods,
@@ -69,9 +70,14 @@ export function mountTitleView(container, sceneManager) {
       <button type="button" class="btn btn-primary title-cta" id="title-start-btn">
         ${hasSave ? '繼續開工' : '開始開工'}
       </button>
-      <button type="button" class="btn btn-jade title-garage-cta" id="title-garage-btn">
-        🔧 改裝我架車
-      </button>
+      <div class="title-secondary-row">
+        <button type="button" class="btn btn-jade title-garage-cta" id="title-garage-btn">
+          🔧 改裝愛車
+        </button>
+        <button type="button" class="btn btn-gold title-share-cta" id="title-share-btn">
+          📸 晒車名片
+        </button>
+      </div>
       ${
         hasSave
           ? `<div class="title-mini-links">
@@ -90,6 +96,10 @@ export function mountTitleView(container, sceneManager) {
   root.querySelector('#title-mute-btn').addEventListener('click', () => toggleMute());
   root.querySelector('#title-start-btn').addEventListener('click', () => startFromTitle());
   root.querySelector('#title-garage-btn').addEventListener('click', () => setScreen('garage'));
+  root.querySelector('#title-share-btn').addEventListener('click', () => {
+    soundManager.playUiClick();
+    openOverlayModal('share_card');
+  });
 
   const resetBtn = root.querySelector('#title-reset-btn');
   if (resetBtn) {

@@ -37,6 +37,7 @@ import {
 const RING_CIRC = 2 * Math.PI * 16;
 const PIN_RING_CIRC = 2 * Math.PI * 12;
 const VIEW_LABELS = { front: '車頭', wheel: '車轆', cabin: '車廂' };
+const VIEW_ORDER = ['front', 'wheel', 'cabin'];
 
 function buildMagicNewspaperPhotoHtml() {
   return `
@@ -589,16 +590,43 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
       <div class="fx-layer" id="fx-layer"></div>
 
+      <button type="button" class="side-view-arrow is-left" id="view-arrow-left" style="display:none;" aria-label="向左轉視角">
+        <span class="sva-chevron">❮</span>
+        <span class="sva-label" id="view-arrow-left-label">車頭</span>
+        <span class="sva-dot" id="view-arrow-left-dot" style="display:none;"></span>
+      </button>
+      <button type="button" class="side-view-arrow is-right" id="view-arrow-right" style="display:none;" aria-label="向右轉視角">
+        <span class="sva-chevron">❯</span>
+        <span class="sva-label" id="view-arrow-right-label">車轆</span>
+        <span class="sva-dot" id="view-arrow-right-dot" style="display:none;"></span>
+      </button>
+
       <div class="bottom-area">
         <div class="cam-utility-row">
           <button type="button" class="cam-reset-pill" id="cam-reset-btn" style="display:none;">↺ 回正視角</button>
+          <button type="button" class="tool-quick-btn is-badge is-two-line" id="use-badge-btn" style="display:none;"></button>
         </div>
 
-        <div class="thumb-action-row">
-          <div class="tool-quick-group">
-            <button type="button" class="tool-quick-btn is-two-line" id="use-tea-btn"></button>
-            <button type="button" class="tool-quick-btn is-badge is-two-line" id="use-badge-btn" style="display:none;"></button>
-          </div>
+        <div class="view-tabs view-tabs-3 view-tabs-clean view-tabs-hero">
+          <button type="button" class="view-tab" data-view="front">
+            <span class="v-ico">🚗</span><span>睇車頭</span>
+            <span class="repair-pip" id="rpip-front" style="display:none;">待修</span>
+            <span class="view-count-pip" id="pip-front"></span>
+          </button>
+          <button type="button" class="view-tab" data-view="wheel">
+            <span class="v-ico">🛞</span><span>睇車轆</span>
+            <span class="repair-pip" id="rpip-wheel" style="display:none;">待修</span>
+            <span class="view-count-pip" id="pip-wheel"></span>
+          </button>
+          <button type="button" class="view-tab" data-view="cabin">
+            <span class="v-ico">🪑</span><span>睇車廂</span>
+            <span class="repair-pip" id="rpip-cabin" style="display:none;">待修</span>
+            <span class="view-count-pip" id="pip-cabin"></span>
+          </button>
+        </div>
+
+        <div class="play-action-dock">
+          <button type="button" class="tool-quick-btn is-two-line" id="use-tea-btn"></button>
           <button type="button" class="repair-thumb-btn" id="repair-thumb-btn" style="display:none;">
             <span class="repair-thumb-fill" id="repair-thumb-fill"></span>
             <span class="repair-thumb-content">
@@ -606,26 +634,6 @@ export function mountPlayView(container, sceneManager, canvasEl) {
               <span class="rt-sub" id="rt-sub">望住都整得・進度唔歸零</span>
             </span>
           </button>
-        </div>
-
-        <div class="play-bottom-dock">
-          <div class="view-tabs view-tabs-3 view-tabs-clean">
-            <button type="button" class="view-tab" data-view="front">
-              <span class="v-ico">🚗</span><span>睇車頭</span>
-              <span class="repair-pip" id="rpip-front" style="display:none;">待修</span>
-              <span class="view-count-pip" id="pip-front"></span>
-            </button>
-            <button type="button" class="view-tab" data-view="wheel">
-              <span class="v-ico">🛞</span><span>睇車轆</span>
-              <span class="repair-pip" id="rpip-wheel" style="display:none;">待修</span>
-              <span class="view-count-pip" id="pip-wheel"></span>
-            </button>
-            <button type="button" class="view-tab" data-view="cabin">
-              <span class="v-ico">🪑</span><span>睇車廂</span>
-              <span class="repair-pip" id="rpip-cabin" style="display:none;">待修</span>
-              <span class="view-count-pip" id="pip-cabin"></span>
-            </button>
-          </div>
           <button type="button" class="btn handover-dock-btn is-locked" id="handover-btn">
             <span class="h-main" id="handover-main">交車</span>
             <span class="h-sub" id="handover-sub">0/2</span>
@@ -669,6 +677,19 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       soundManager.playUiClick();
       sceneManager.resetPlayCameraOffset();
       syncResetPill();
+    });
+
+    ['#view-arrow-left', '#view-arrow-right'].forEach((sel) => {
+      const arrowBtn = root.querySelector(sel);
+      if (!arrowBtn) return;
+      arrowBtn.addEventListener('click', (e) => {
+        if (isShiftPaused()) return;
+        const targetView = e.currentTarget.dataset.targetView;
+        if (!targetView) return;
+        stopHolding();
+        selectedRepairIndex = null;
+        setCameraView(targetView);
+      });
     });
 
     root.querySelector('#use-tea-btn').addEventListener('click', () => {
@@ -883,11 +904,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         hMain.textContent = '交車';
         hSub.textContent = `${rep.done}/${rep.total}`;
       } else if (pay.stolenCash <= 0) {
-        hBtn.className = 'btn btn-primary handover-dock-btn';
+        hBtn.className = 'btn btn-primary handover-dock-btn is-ready';
         hMain.textContent = '交車收工';
         hSub.textContent = '未秘撈喎？';
       } else {
-        hBtn.className = 'btn btn-gold handover-dock-btn';
+        hBtn.className = 'btn btn-gold handover-dock-btn is-ready';
         hMain.textContent = '✅ 交車收工';
         hSub.textContent = `+$${pay.totalPreview.toLocaleString()}`;
       }
@@ -956,6 +977,49 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
   }
 
+  function syncSideArrows(shift, counts = null) {
+    const leftBtn = root.querySelector('#view-arrow-left');
+    const rightBtn = root.querySelector('#view-arrow-right');
+    if (!leftBtn || !rightBtn) return;
+    if (!shift || isShiftPaused()) {
+      leftBtn.style.display = 'none';
+      rightBtn.style.display = 'none';
+      return;
+    }
+    const c = counts || getRemainingCountByView(shift);
+    const idx = VIEW_ORDER.indexOf(shift.cameraView);
+    const leftTarget = idx > 0 ? VIEW_ORDER[idx - 1] : null;
+    const rightTarget = idx >= 0 && idx < VIEW_ORDER.length - 1 ? VIEW_ORDER[idx + 1] : null;
+
+    if (leftTarget) {
+      const hasTodo = Boolean(c[leftTarget] && c[leftTarget].repair > 0);
+      leftBtn.dataset.targetView = leftTarget;
+      leftBtn.style.display = 'inline-flex';
+      leftBtn.classList.toggle('has-repair-todo', hasTodo);
+      const lbl = root.querySelector('#view-arrow-left-label');
+      if (lbl) lbl.textContent = VIEW_LABELS[leftTarget] || '';
+      const dot = root.querySelector('#view-arrow-left-dot');
+      if (dot) dot.style.display = hasTodo ? 'block' : 'none';
+    } else {
+      leftBtn.style.display = 'none';
+      leftBtn.dataset.targetView = '';
+    }
+
+    if (rightTarget) {
+      const hasTodo = Boolean(c[rightTarget] && c[rightTarget].repair > 0);
+      rightBtn.dataset.targetView = rightTarget;
+      rightBtn.style.display = 'inline-flex';
+      rightBtn.classList.toggle('has-repair-todo', hasTodo);
+      const lbl = root.querySelector('#view-arrow-right-label');
+      if (lbl) lbl.textContent = VIEW_LABELS[rightTarget] || '';
+      const dot = root.querySelector('#view-arrow-right-dot');
+      if (dot) dot.style.display = hasTodo ? 'block' : 'none';
+    } else {
+      rightBtn.style.display = 'none';
+      rightBtn.dataset.targetView = '';
+    }
+  }
+
   function syncViewTabs(shift) {
     const viewChanged = shift.cameraView !== lastView;
     if (viewChanged) {
@@ -986,6 +1050,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       });
       syncRepairThumbBtn(shift);
     }
+    syncSideArrows(shift, counts);
   }
 
   function syncStealDots(shift) {
@@ -998,7 +1063,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const markers = sceneManager.getActiveStealScreenMarkers();
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
-    const visible = markers.filter((m) => m.inFront && m.x > 14 && m.x < w - 14 && m.y > 106 && m.y < h - 102);
+    const visible = markers.filter((m) => m.inFront && m.x > 14 && m.x < w - 14 && m.y > 106 && m.y < h - 152);
     const keepKeys = new Set();
 
     for (const m of visible) {
@@ -1030,7 +1095,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const markers = sceneManager.getActiveRepairScreenMarkers();
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
-    const visible = markers.filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 96 && m.y < h - 102);
+    const visible = markers.filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 96 && m.y < h - 152);
     const keepKeys = new Set();
 
     for (const m of visible) {
@@ -1076,6 +1141,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const slot = root.querySelector('#modal-slot');
     if (!slot) return;
     slot.innerHTML = buildModalHtml(shift);
+    syncSideArrows(shift);
 
     if (shift.modal && shift.modal.type === 'gameover') {
       const crashCanvas = slot.querySelector('#crash-3d-canvas');

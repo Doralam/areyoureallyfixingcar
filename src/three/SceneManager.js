@@ -344,9 +344,11 @@ export function createSceneManager(canvas) {
     const savedAutoRotate = controls.autoRotate;
     const savedShowcasePop = showcasePop;
     const savedScale = showcaseGroup ? showcaseGroup.scale.clone() : null;
+    const savedPosY = showcaseGroup ? showcaseGroup.position.y : 0;
 
     if (showcaseGroup) {
       showcaseGroup.scale.setScalar(1);
+      showcaseGroup.position.y = 0.16;
     }
 
     // Match exact target aspect inside a scissored sub-viewport (ZERO stretching or aspect distortion!)
@@ -393,6 +395,7 @@ export function createSceneManager(canvas) {
     controls.autoRotate = savedAutoRotate;
     showcasePop = savedShowcasePop;
     if (showcaseGroup && savedScale) showcaseGroup.scale.copy(savedScale);
+    if (showcaseGroup) showcaseGroup.position.y = savedPosY;
     env.update(0, camera.position, mode);
     renderer.render(scene, camera);
     return out;
