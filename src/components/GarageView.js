@@ -273,6 +273,9 @@ export function mountGarageView(container, sceneManager) {
       btn.addEventListener('click', () => {
         const modId = btn.dataset.modId;
         previewMods = { ...previewMods, [activeCat]: modId };
+        if (activeCat === 'body' && modId === 'scissor_doors') {
+          previewMods.scissorDoorsOpen = true;
+        }
         if (isModUnlocked(activeCat, modId) && previewChassisId === getState().save.activeChassisId) {
           equipOrBuyMod(activeCat, modId);
           previewMods = getActiveChassisMods(previewChassisId);

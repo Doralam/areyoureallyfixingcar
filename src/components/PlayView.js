@@ -79,6 +79,11 @@ function buildModalHtml(shift) {
               <span>基本人工</span>
               <span class="val">+$${(shift.baseWage || 0).toLocaleString()}</span>
             </div>
+            ${
+              (shift.wagePenalty || 0) > 0
+                ? `<div class="job-penalty-badge">⚠️ 曾出事轉工 ${shift.jobChanges} 次（底薪 -$${shift.wagePenalty}，最低 $5）</div>`
+                : ''
+            }
             <div class="job-side-hint">
               靠呢份人工儲到幾時？趁個客唔覺意「秘撈外快」拆幾件補數！
             </div>
@@ -210,9 +215,19 @@ function buildModalHtml(shift) {
         <h2 class="newspaper-headline">${modal.headline}</h2>
         ${buildMagicNewspaperPhotoHtml()}
         <p class="newspaper-lead"><strong>出事原因：</strong>${modal.reasonText}。<br />${modal.body}</p>
-        <div class="newspaper-keep">✓ 車庫、現金、稀有件同圖鑑紀錄全部保留。</div>
+        <div class="crash-penalty-box">
+          <div class="breakdown-row is-loss">
+            <span>事故罰款（應繳 $${(modal.fineAmount || 180).toLocaleString()}）</span>
+            <span class="val">-$${(modal.finePaid || 0).toLocaleString()}</span>
+          </div>
+          <div class="breakdown-row is-loss">
+            <span>累計出事轉工</span>
+            <span class="val">${modal.jobChanges || 1} 次（底薪 -$${modal.wagePenalty || 2}）</span>
+          </div>
+        </div>
+        <div class="newspaper-keep">✓ 車庫、稀有件同圖鑑紀錄保留；但每次重新搵工底薪永久減 $2（最低 $5）。</div>
         <div class="modal-actions">
-          <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">換個招牌重新開工</button>
+          <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">💼 交罰款・重新搵工（底薪 -$2）</button>
           <button type="button" class="btn btn-ghost btn-block" data-modal-action="go-title">🏠 返回主頁</button>
         </div>
       </div>
@@ -228,9 +243,10 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
   let loadedShiftRef = null;
   let holdTarget = null;
+  let dragState = null;
+  let stealWatchedSec = 0;
   let selectedRepairIndex = null;
-  let lastAiState = null;
-  let lastBubble = null;
+  let lastAlertSig = '';
   let lastTimerStr = '';
   let lastCashStr = '';
   let lastModalRef = undefined;
@@ -243,6 +259,9 @@ export function mountPlayView(container, sceneManager, canvasEl) {
   function loadShiftInto3D(shift) {
     loadedShiftRef = shift;
     selectedRepairIndex = null;
+    dragState = null;
+    stealWatchedSec = 0;
+    lastAlertSig = '';
     lastTickSlot = null;
     lastBgmMode = 'work';
     soundManager.setBgmMode('work');
@@ -289,13 +308,20 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
   }
 
+  function syncResetPill() {
+    const resetBtn = root.querySelector('#cam-reset-btn');
+    if (resetBtn) {
+      resetBtn.style.display = sceneManager.isPlayCameraOffset() ? 'inline-flex' : 'none';
+    }
+  }
+
   function showOrUpdateHoldPill(xPx, yPx, target, progress01) {
     const pill = root.querySelector('#hold-pill');
     if (!pill) return;
     const frameW = root.clientWidth || 360;
     const clampedX = Math.max(96, Math.min(frameW - 96, xPx));
     // Always float 86px ABOVE fingertip so thumb never covers the label or ring!
-    const offsetY = Math.max(122, yPx - 86);
+    const offsetY = Math.max(128, yPx - 86);
     const isRepair = target.kind === 'repair';
     const isRare = !isRepair && Boolean(target.def.isRare);
 
@@ -332,6 +358,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       sceneManager.setPartHolding(holdTarget.slotIndex, holdTarget.lugnutIndex, false);
     }
     holdTarget = null;
+    stealWatchedSec = 0;
     hideHoldPill();
     if (s.shift) {
       s.shift.holdingKind = null;
@@ -341,6 +368,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       s.shift.holdingProgress = 0;
       // Preserve cumulative progress visually after releasing repair hold!
       syncRepairThumbBtn(s.shift);
+      syncAlertUi(s.shift, { isStealing: false, isRepairing: false, stealWatchedSec: 0 });
     }
   }
 
@@ -387,6 +415,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
     soundManager.startDismantle(0, { heavy: false });
     soundManager.updateDismantleProgress(startP);
+    syncAlertUi(shift, { isStealing: false, isRepairing: true, stealWatchedSec: 0 });
   }
 
   function onCanvasPointerDown(e) {
@@ -397,9 +426,15 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     soundManager.unlock();
     const hit = sceneManager.pickAtClientPoint(e.clientX, e.clientY);
-    if (!hit) return;
+    if (!hit) {
+      // Empty space drag adjusts camera viewing angle in play screen!
+      dragState = { pointerId: e.pointerId, lastX: e.clientX, lastY: e.clientY };
+      e.preventDefault();
+      return;
+    }
 
     e.preventDefault();
+    dragState = null;
     const rect = canvasEl.getBoundingClientRect();
     const screenX = e.clientX - rect.left;
     const screenY = e.clientY - rect.top;
@@ -416,12 +451,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const def = getPartDef(hit.partId);
     if (!def) return;
 
-    if (isCustomerWatchingNow(shift)) {
-      triggerCaughtMidShift();
-      return;
-    }
-
     stopHolding();
+    stealWatchedSec = 0;
     const removedHeadlights = shift.parts.filter((p) => {
       const pd = getPartDef(p.partId);
       return pd && pd.hiddenCategory === 'limit_headlight' && p.removed;
@@ -453,6 +484,17 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     sceneManager.setPartHolding(hit.partSlotIndex, hit.lugnutIndex, true);
     showOrUpdateHoldPill(screenX, screenY, holdTarget, 0);
     soundManager.startDismantle(s.save.tools.drillLevel || 0, { heavy: isHeavy });
+    syncAlertUi(shift, { isStealing: true, isRepairing: false, stealWatchedSec: 0 });
+  }
+
+  function onCanvasPointerMove(e) {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const dx = e.clientX - dragState.lastX;
+    const dy = e.clientY - dragState.lastY;
+    dragState.lastX = e.clientX;
+    dragState.lastY = e.clientY;
+    sceneManager.nudgePlayCamera(dx, dy);
+    syncResetPill();
   }
 
   function buildHudShell() {
@@ -473,21 +515,23 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
           <div class="timer-badge" id="hud-timer">⏱ ${Math.ceil(shift.timeLeft)}s</div>
 
-          <div class="hud-pills-right">
-            <button type="button" class="chip-btn" id="nav-garage-btn" title="我的車庫" aria-label="我的車庫">🔧</button>
-            <button type="button" class="chip-btn" id="nav-shop-btn" title="工具商店" aria-label="工具商店">🛒</button>
-            <button type="button" class="chip-btn" id="nav-codex-btn" title="黑心圖鑑" aria-label="黑心圖鑑">📖</button>
-            <button type="button" class="chip-btn" id="hud-mute-btn" aria-label="開關音效">${s.save.settings.muted ? '🔇' : '🔊'}</button>
-          </div>
+          <button type="button" class="chip-btn hud-mute-solo" id="hud-mute-btn" aria-label="開關音效">${s.save.settings.muted ? '🔇' : '🔊'}</button>
         </div>
 
         <div class="timer-bar-track">
           <div class="timer-bar-fill" id="timer-bar-fill" style="width:100%;"></div>
         </div>
 
-        <div class="obj-bar">
-          <div class="obj-pill is-repair-todo" id="obj-repair"></div>
-          <div class="obj-pill is-cash-side" id="obj-profit"></div>
+        <div class="hud-second-row">
+          <div class="obj-bar">
+            <div class="obj-pill is-repair-todo" id="obj-repair"></div>
+            <div class="obj-pill is-cash-side" id="obj-profit"></div>
+          </div>
+          <div class="hud-nav-group">
+            <button type="button" class="chip-btn" id="nav-garage-btn" title="我的車庫" aria-label="我的車庫">🔧</button>
+            <button type="button" class="chip-btn" id="nav-shop-btn" title="工具商店" aria-label="工具商店">🛒</button>
+            <button type="button" class="chip-btn" id="nav-codex-btn" title="黑心圖鑑" aria-label="黑心圖鑑">📖</button>
+          </div>
         </div>
 
         <div class="customer-alert-wrap" id="customer-alert-wrap" style="display:none;">
@@ -515,6 +559,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       <div class="fx-layer" id="fx-layer"></div>
 
       <div class="bottom-area">
+        <button type="button" class="cam-reset-pill" id="cam-reset-btn" style="display:none;">↺ 回正視角</button>
+
         <div class="thumb-action-row">
           <div class="tool-quick-group">
             <button type="button" class="tool-quick-btn" id="use-tea-btn">🧋 凍檸茶 ×0</button>
@@ -572,6 +618,12 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       openOverlayModal('codex');
     });
 
+    root.querySelector('#cam-reset-btn').addEventListener('click', () => {
+      soundManager.playUiClick();
+      sceneManager.resetPlayCameraOffset();
+      syncResetPill();
+    });
+
     root.querySelector('#use-tea-btn').addEventListener('click', () => {
       stopHolding();
       const res = useLemonTea();
@@ -593,8 +645,16 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     root.querySelectorAll('.view-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
         stopHolding();
-        selectedRepairIndex = null;
-        setCameraView(tab.dataset.view);
+        const targetView = tab.dataset.view;
+        const sNow = getState();
+        if (sNow.shift && sNow.shift.cameraView === targetView) {
+          soundManager.playUiClick();
+          sceneManager.resetPlayCameraOffset();
+          syncResetPill();
+        } else {
+          selectedRepairIndex = null;
+          setCameraView(targetView);
+        }
       });
     });
 
@@ -616,8 +676,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       resolveHandover({ timedOut: false });
     });
 
-    lastAiState = null;
-    lastBubble = null;
+    lastAlertSig = '';
     lastTimerStr = '';
     lastCashStr = '';
     lastModalRef = undefined;
@@ -626,7 +685,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     lastObjSig = '';
 
     syncObjectives(shift);
-    syncAlertUi(shift);
+    syncAlertUi(shift, { isStealing: false, isRepairing: false, stealWatchedSec: 0 });
     syncViewTabs(shift);
     syncRepairThumbBtn(shift);
     syncToolButtons(s);
@@ -731,29 +790,38 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
   }
 
-  function syncAlertUi(shift) {
+  function syncAlertUi(shift, { isStealing = false, isRepairing = false, stealWatchedSec: watched = 0 } = {}) {
     const aiState = shift.ai.state;
     const bubble = shift.ai.bubbleText;
-    if (aiState === lastAiState && bubble === lastBubble) return;
-    lastAiState = aiState;
-    lastBubble = bubble;
+    const secTick = Math.ceil(Math.max(0, 2.0 - watched) * 5);
+    const sig = `${aiState}|${bubble}|${isStealing ? 1 : 0}|${isRepairing ? 1 : 0}|${isStealing ? secTick : 0}`;
+    if (sig === lastAlertSig) return;
+    lastAlertSig = sig;
 
     const wrap = root.querySelector('#customer-alert-wrap');
     const banner = root.querySelector('#alert-banner');
     const speech = root.querySelector('#speech-bubble');
     const vig = root.querySelector('#danger-vignette');
 
-    // Keep upper-middle clean when customer is distracted; show bold banners when warning/watching/away!
     const showAlert = aiState !== 'distracted';
     if (wrap) wrap.style.display = showAlert ? 'flex' : 'none';
 
+    const watchingNow = aiState === 'watching' || aiState === 'fakeout_peek';
+    const dangerStealing = watchingNow && isStealing;
+
     if (banner && showAlert) {
-      if (aiState === 'watching') {
-        banner.className = 'alert-banner is-danger';
-        banner.innerHTML = `<span class="alert-badge-icon">!</span><span>𥄫實你！快放手</span>`;
-      } else if (aiState === 'fakeout_peek') {
-        banner.className = 'alert-banner is-danger';
-        banner.innerHTML = `<span class="alert-badge-icon">!</span><span>陰濕伸頭！偷拆快縮手</span>`;
+      if (watchingNow) {
+        if (isStealing) {
+          const leftStr = Math.max(0, 2.0 - watched).toFixed(1);
+          banner.className = 'alert-banner is-danger';
+          banner.innerHTML = `<span class="alert-badge-icon">!</span><span>${aiState === 'fakeout_peek' ? '陰濕伸頭！' : '𥄫實你！'}快放手 (${leftStr}s)</span>`;
+        } else if (isRepairing) {
+          banner.className = 'alert-banner is-safe';
+          banner.textContent = '🔧 客人望緊你・正經維修冇事';
+        } else {
+          banner.className = 'alert-banner is-calm';
+          banner.textContent = aiState === 'fakeout_peek' ? '👀 客人突然伸頭望返入嚟' : '👀 客人望緊過嚟';
+        }
       } else if (aiState === 'warning' || aiState === 'fakeout_warning') {
         banner.className = 'alert-banner is-warn';
         banner.innerHTML = `<span class="alert-badge-icon">!</span><span>${aiState === 'fakeout_warning' ? '有人閃返嚟！' : '眉頭一皺・準備望過嚟！'}</span>`;
@@ -772,8 +840,8 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     }
 
     if (vig) {
-      vig.classList.toggle('is-warn', aiState === 'warning' || aiState === 'fakeout_warning');
-      vig.classList.toggle('is-danger', aiState === 'watching' || aiState === 'fakeout_peek');
+      vig.classList.toggle('is-warn', (aiState === 'warning' || aiState === 'fakeout_warning') && isStealing);
+      vig.classList.toggle('is-danger', dangerStealing);
     }
   }
 
@@ -781,6 +849,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (shift.cameraView !== lastView) {
       lastView = shift.cameraView;
       sceneManager.setCameraView(shift.cameraView);
+      syncResetPill();
       root.querySelectorAll('.view-tab').forEach((el) => {
         el.classList.toggle('is-active', el.dataset.view === shift.cameraView);
       });
@@ -814,7 +883,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const markers = sceneManager.getActiveStealScreenMarkers();
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
-    const visible = markers.filter((m) => m.inFront && m.x > 14 && m.x < w - 14 && m.y > 88 && m.y < h - 86);
+    const visible = markers.filter((m) => m.inFront && m.x > 14 && m.x < w - 14 && m.y > 106 && m.y < h - 102);
     const keepKeys = new Set();
 
     for (const m of visible) {
@@ -846,7 +915,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const markers = sceneManager.getActiveRepairScreenMarkers();
     const w = layer.clientWidth || 360;
     const h = layer.clientHeight || 640;
-    const visible = markers.filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 76 && m.y < h - 86);
+    const visible = markers.filter((m) => m.inFront && m.x > 16 && m.x < w - 16 && m.y > 96 && m.y < h - 102);
     const keepKeys = new Set();
 
     for (const m of visible) {
@@ -938,7 +1007,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (muteBtn) muteBtn.textContent = s.save.settings.muted ? '🔇' : '🔊';
 
     syncObjectives(s.shift);
-    syncAlertUi(s.shift);
+    syncAlertUi(s.shift, {
+      isStealing: Boolean(holdTarget && holdTarget.kind === 'steal'),
+      isRepairing: Boolean(holdTarget && holdTarget.kind === 'repair'),
+      stealWatchedSec,
+    });
     syncViewTabs(s.shift);
     syncToolButtons(s);
     syncModal(s.shift);
@@ -991,17 +1064,30 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         stopHolding();
         resolveHandover({ timedOut: true });
       } else {
-        const { stateChanged, cue } = tickCustomerAi(dtSec);
-        if (stateChanged) {
-          if (cue === 'warning') soundManager.playCustomerWarning();
-          if (cue === 'fakeout') soundManager.playCctvFakeout();
-          syncAlertUi(shift);
+        const { cue } = tickCustomerAi(dtSec);
+        if (cue === 'warning') soundManager.playCustomerWarning();
+        if (cue === 'fakeout') soundManager.playCctvFakeout();
+
+        const isStealingNow = Boolean(holdTarget && holdTarget.kind === 'steal');
+        const isRepairingNow = Boolean(holdTarget && holdTarget.kind === 'repair');
+
+        if (isStealingNow && isCustomerWatchingNow(shift)) {
+          stealWatchedSec += dtSec;
+          if (stealWatchedSec >= 2.0) {
+            stopHolding();
+            triggerCaughtMidShift();
+          }
+        } else {
+          stealWatchedSec = 0;
         }
 
-        if (holdTarget && holdTarget.kind === 'steal' && isCustomerWatchingNow(shift)) {
-          stopHolding();
-          triggerCaughtMidShift();
-        } else if (holdTarget) {
+        syncAlertUi(shift, {
+          isStealing: Boolean(holdTarget && holdTarget.kind === 'steal'),
+          isRepairing: Boolean(holdTarget && holdTarget.kind === 'repair'),
+          stealWatchedSec,
+        });
+
+        if (holdTarget) {
           const dtMs = dtSec * 1000;
           holdTarget.elapsedMs += dtMs;
           const p = Math.min(1, holdTarget.elapsedMs / holdTarget.durationMs);
@@ -1066,6 +1152,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     syncStealDots(shift);
     syncRepairMarkers(shift);
+    syncResetPill();
 
     const lugSlot = shift.parts.find((p) => p.partId === 'wheel_lugnut');
     const handPose =
@@ -1088,10 +1175,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     };
   }
 
-  const onWindowRelease = () => stopHolding();
+  const onWindowRelease = () => {
+    dragState = null;
+    stopHolding();
+  };
   const onContext = (e) => e.preventDefault();
 
   canvasEl.addEventListener('pointerdown', onCanvasPointerDown);
+  window.addEventListener('pointermove', onCanvasPointerMove);
   canvasEl.addEventListener('contextmenu', onContext);
   window.addEventListener('pointerup', onWindowRelease);
   window.addEventListener('pointercancel', onWindowRelease);
@@ -1103,9 +1194,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     update: updateFromState,
     tick,
     cleanup: () => {
+      dragState = null;
       stopHolding();
       sceneManager.stopCrashPhoto();
       canvasEl.removeEventListener('pointerdown', onCanvasPointerDown);
+      window.removeEventListener('pointermove', onCanvasPointerMove);
       canvasEl.removeEventListener('contextmenu', onContext);
       window.removeEventListener('pointerup', onWindowRelease);
       window.removeEventListener('pointercancel', onWindowRelease);

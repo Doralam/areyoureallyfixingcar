@@ -891,8 +891,10 @@ export const FAKE_BADGE_REVIEWS = [
   '咦？我個原裝章點解笑得咁猥瑣？老婆話好可愛，唔追究啦！',
 ];
 
-// Repair durations intentionally 7.8s–9.2s with persistent cumulative progress.
+// Repair durations intentionally 7.6s–9.2s with persistent cumulative progress.
+// Diversified across 9 distinct physical 3D repair slots (front / wheel / cabin).
 export const REPAIR_TASKS = {
+  // === Front / Engine Bay Zone (3 slots) ===
   radiator_steam: {
     id: 'radiator_steam',
     name: '冒煙水箱',
@@ -905,25 +907,25 @@ export const REPAIR_TASKS = {
     id: 'battery_spark',
     name: '漏電電瓶',
     viewZone: 'front',
-    slotKey: 'repair_engine',
+    slotKey: 'repair_engine_mid',
     fxKind: 'spark',
     holdMs: 8000,
   },
-  oil_hose_leak: {
-    id: 'oil_hose_leak',
-    name: '漏油喉管',
-    viewZone: 'wheel',
-    slotKey: 'repair_wheel',
+  snapped_belt: {
+    id: 'snapped_belt',
+    name: '甩皮帶輪',
+    viewZone: 'front',
+    slotKey: 'repair_front_grille',
     fxKind: 'oil',
-    holdMs: 8800,
+    holdMs: 8400,
   },
-  blown_fuse_box: {
-    id: 'blown_fuse_box',
-    name: '燒焦保險絲',
-    viewZone: 'cabin',
-    slotKey: 'repair_cabin',
-    fxKind: 'spark',
-    holdMs: 7800,
+  jammed_fan: {
+    id: 'jammed_fan',
+    name: '卡死散熱扇',
+    viewZone: 'front',
+    slotKey: 'repair_front_grille',
+    fxKind: 'steam',
+    holdMs: 7900,
   },
   ev_inverter_spark: {
     id: 'ev_inverter_spark',
@@ -933,6 +935,39 @@ export const REPAIR_TASKS = {
     fxKind: 'spark',
     holdMs: 8600,
   },
+  ev_charge_port: {
+    id: 'ev_charge_port',
+    name: '快充插頭短路',
+    viewZone: 'front',
+    slotKey: 'repair_engine_mid',
+    fxKind: 'spark',
+    holdMs: 8100,
+  },
+  // === Wheel / Undercarriage Zone (3 slots) ===
+  oil_hose_leak: {
+    id: 'oil_hose_leak',
+    name: '漏油喉管',
+    viewZone: 'wheel',
+    slotKey: 'repair_wheel',
+    fxKind: 'oil',
+    holdMs: 8800,
+  },
+  squeaky_shock: {
+    id: 'squeaky_shock',
+    name: '滲油避震筒',
+    viewZone: 'wheel',
+    slotKey: 'repair_wheel_rear',
+    fxKind: 'oil',
+    holdMs: 8500,
+  },
+  rear_brake_line: {
+    id: 'rear_brake_line',
+    name: '後泵迫力油喉',
+    viewZone: 'wheel',
+    slotKey: 'repair_rear_arch',
+    fxKind: 'oil',
+    holdMs: 8900,
+  },
   ev_coolant_valve: {
     id: 'ev_coolant_valve',
     name: '電池冷卻閥滲漏',
@@ -940,6 +975,47 @@ export const REPAIR_TASKS = {
     slotKey: 'repair_wheel',
     fxKind: 'steam',
     holdMs: 9200,
+  },
+  ev_battery_tray: {
+    id: 'ev_battery_tray',
+    name: '底盤電池托盤鬆脫',
+    viewZone: 'wheel',
+    slotKey: 'repair_wheel_rear',
+    fxKind: 'spark',
+    holdMs: 8700,
+  },
+  // === Cabin Zone (3 slots) ===
+  blown_fuse_box: {
+    id: 'blown_fuse_box',
+    name: '燒焦保險絲',
+    viewZone: 'cabin',
+    slotKey: 'repair_cabin',
+    fxKind: 'spark',
+    holdMs: 7800,
+  },
+  stuck_shifter: {
+    id: 'stuck_shifter',
+    name: '卡死波棍掣',
+    viewZone: 'cabin',
+    slotKey: 'repair_cabin_console',
+    fxKind: 'oil',
+    holdMs: 7600,
+  },
+  ac_vent_leak: {
+    id: 'ac_vent_leak',
+    name: '後座冷氣風口噴霧',
+    viewZone: 'cabin',
+    slotKey: 'repair_cabin_vent',
+    fxKind: 'steam',
+    holdMs: 8300,
+  },
+  ev_dash_glitch: {
+    id: 'ev_dash_glitch',
+    name: '車機中控跳掣',
+    viewZone: 'cabin',
+    slotKey: 'repair_cabin',
+    fxKind: 'spark',
+    holdMs: 8100,
   },
 };
 

@@ -136,6 +136,9 @@ export function equipOrBuyMod(category, modId) {
 
   if (isModUnlocked(category, modId)) {
     state.save.chassisMods[activeId][category] = modId;
+    if (category === 'body' && modId === 'scissor_doors') {
+      state.save.chassisMods[activeId].scissorDoorsOpen = true;
+    }
     soundManager.playChassisSelect();
     persist();
     emit();
@@ -154,6 +157,9 @@ export function equipOrBuyMod(category, modId) {
   }
   state.save.unlockedMods[category].push(modId);
   state.save.chassisMods[activeId][category] = modId;
+  if (category === 'body' && modId === 'scissor_doors') {
+    state.save.chassisMods[activeId].scissorDoorsOpen = true;
+  }
   state.save.reputation += item.rep || 25;
   soundManager.playModInstall();
   showToast(`已裝好「${item.name}」！威望 +${item.rep || 25}`);
@@ -333,6 +339,15 @@ export function setCameraView(view) {
   soundManager.playUiClick();
   state.shift.cameraView = view;
   emit();
+}
+
+export function getWagePenalty(save = state.save) {
+  const changes = save && save.stats ? save.stats.jobChanges || 0 : 0;
+  return changes * 2;
+}
+
+export function getEffectiveBaseWage(carBaseWage, save = state.save) {
+  return Math.max(5, (carBaseWage || 35) - getWagePenalty(save));
 }
 
 export function getShiftPay(shift = state.shift) {
@@ -579,6 +594,10 @@ export function startNewShift({ silent = false } = {}) {
     ? pickRandom(customer.watchingBubbles)
     : pickRandom(customer.idleBubbles);
 
+  const rawBaseWage = car.baseWage;
+  const wagePenalty = getWagePenalty(state.save);
+  const baseWage = getEffectiveBaseWage(rawBaseWage, state.save);
+
   state.shift = {
     car,
     customer,
@@ -586,7 +605,10 @@ export function startNewShift({ silent = false } = {}) {
     cameraView: 'front',
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,
-    baseWage: car.baseWage,
+    rawBaseWage,
+    wagePenalty,
+    jobChanges: state.save.stats.jobChanges || 0,
+    baseWage,
     stolenCash: 0,
     fakeBadgeApplied: false,
     repairs,
@@ -1062,6 +1084,14 @@ function triggerCrashGameOver(partDef, reasonText) {
   soundManager.playCrashGameOver();
   recordCodex(partDef.id, { crash: true });
   state.save.stats.totalCrashes += 1;
+
+  const car = state.shift && state.shift.car;
+  const fineAmount = Math.max(180, ((car && car.level) || 1) * 180);
+  const finePaid = Math.min(state.save.cash || 0, fineAmount);
+  state.save.cash = Math.max(0, (state.save.cash || 0) - finePaid);
+  state.save.stats.jobChanges = (state.save.stats.jobChanges || 0) + 1;
+  const jobChanges = state.save.stats.jobChanges;
+  const wagePenalty = getWagePenalty(state.save);
   persist();
 
   state.shift.modal = {
@@ -1071,6 +1101,10 @@ function triggerCrashGameOver(partDef, reasonText) {
     body: partDef.crashBody || '警方已圍封現場，網民瘋傳呢單離譜維修事故。',
     reasonText,
     partName: partDef.name,
+    fineAmount,
+    finePaid,
+    jobChanges,
+    wagePenalty,
   };
   emit();
 }

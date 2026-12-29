@@ -3154,7 +3154,9 @@ button,
 .share-card-img {
   width: 100%;
   max-width: 280px;
+  aspect-ratio: 720 / 1040;
   height: auto;
+  object-fit: contain;
   border-radius: 8px;
   display: block;
 }
@@ -3165,4 +3167,149 @@ button,
   font-weight: 700;
   color: var(--espresso-soft);
 }
+
+/* ==================== Playtest Polish: Widened HUD Spacing, Calm Watch Banner & Penalties ==================== */
+
+.hud-top-wrap {
+  gap: 8px;
+}
+
+.hud-bar-slim {
+  gap: 10px;
+}
+
+.hud-mute-solo {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  font-size: 16px;
+}
+
+.hud-second-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.hud-second-row .obj-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  gap: 8px;
+}
+
+.hud-second-row .obj-pill {
+  flex: 1 1 0;
+  padding: 5px 8px;
+  font-size: 11px;
+}
+
+.hud-nav-group {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hud-nav-group .chip-btn {
+  width: 36px;
+  height: 36px;
+  font-size: 15px;
+}
+
+.alert-banner.is-calm {
+  background: rgba(255, 248, 236, 0.94);
+  color: var(--espresso);
+  border-color: var(--espresso);
+  font-size: 12.5px;
+  padding: 5px 12px;
+}
+
+.job-penalty-badge {
+  background: #FEE2E2;
+  color: #991B1B;
+  border: 1.5px solid #DC2626;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.crash-penalty-box {
+  background: #FEF2F2;
+  border: 2px solid #DC2626;
+  border-radius: 10px;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.bottom-area {
+  gap: 10px;
+  padding-bottom: max(4px, env(safe-area-inset-bottom));
+}
+
+.cam-reset-pill {
+  align-self: center;
+  pointer-events: auto;
+  appearance: none;
+  border: 2px solid var(--espresso);
+  border-radius: 999px;
+  background: rgba(255, 248, 236, 0.94);
+  color: var(--espresso);
+  padding: 5px 13px;
+  font-size: 11.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 rgba(51, 34, 25, 0.72);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.cam-reset-pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 rgba(51, 34, 25, 0.72);
+}
+
+.thumb-action-row {
+  gap: 14px;
+}
+
+.tool-quick-group {
+  gap: 10px;
+}
+
+.tool-quick-btn {
+  padding: 8px 12px;
+  font-size: 12px;
+  min-height: 38px;
+}
+
+.play-bottom-dock {
+  gap: 12px;
+  align-items: stretch;
+}
+
+.view-tabs {
+  padding: 5px;
+  gap: 8px;
+}
+
+.view-tab {
+  min-height: 46px;
+  padding: 7px 4px 6px;
+  font-size: 11px;
+  gap: 3px;
+}
+
+.handover-dock-btn {
+  flex: 0 0 110px;
+  min-height: 50px;
+  padding: 8px 6px;
+}
+
 

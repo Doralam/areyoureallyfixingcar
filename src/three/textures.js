@@ -377,19 +377,36 @@ export function createRwbBagTexture() {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#F8FAFC';
   ctx.fillRect(0, 0, 256, 256);
-  const stripes = ['#DC2626', '#FFFFFF', '#2563EB', '#FFFFFF'];
-  const w = 16;
-  for (let x = 0; x < 256; x += w) {
-    ctx.fillStyle = stripes[(x / w) % stripes.length];
-    ctx.fillRect(x, 0, w, 256);
+  // Two-axis woven HK red-white-blue plaid (classic nylon bag look)
+  const bands = [
+    { pos: 0, size: 42, color: '#DC2626' },
+    { pos: 42, size: 18, color: '#FFFFFF' },
+    { pos: 60, size: 8, color: '#2563EB' },
+    { pos: 68, size: 18, color: '#FFFFFF' },
+    { pos: 86, size: 42, color: '#1D4ED8' },
+    { pos: 128, size: 42, color: '#DC2626' },
+    { pos: 170, size: 18, color: '#FFFFFF' },
+    { pos: 188, size: 8, color: '#1D4ED8' },
+    { pos: 196, size: 18, color: '#FFFFFF' },
+    { pos: 214, size: 42, color: '#2563EB' },
+  ];
+  for (const b of bands) {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(b.pos, 0, b.size, 256);
   }
-  ctx.globalAlpha = 0.28;
-  for (let y = 0; y < 256; y += 24) {
-    ctx.fillStyle = (y / 24) % 2 === 0 ? '#1D4ED8' : '#DC2626';
-    ctx.fillRect(0, y, 256, 6);
+  ctx.globalAlpha = 0.42;
+  for (const b of bands) {
+    ctx.fillStyle = b.color;
+    ctx.fillRect(0, b.pos, 256, b.size);
+  }
+  ctx.globalAlpha = 0.14;
+  ctx.fillStyle = '#0F172A';
+  for (let i = 0; i < 256; i += 8) {
+    ctx.fillRect(i, 0, 2, 256);
+    ctx.fillRect(0, i, 256, 2);
   }
   ctx.globalAlpha = 1;
-  return finalizeTexture(c, { repeatX: 2, repeatY: 2 });
+  return finalizeTexture(c, { repeatX: 0.9, repeatY: 0.9 });
 }
 
 export function createCarbonWeaveTexture() {
@@ -407,7 +424,7 @@ export function createCarbonWeaveTexture() {
       ctx.fillRect(x, y, sz, 4);
     }
   }
-  return finalizeTexture(c, { repeatX: 4, repeatY: 4 });
+  return finalizeTexture(c, { repeatX: 3, repeatY: 3 });
 }
 
 export function createCardboardTexture() {

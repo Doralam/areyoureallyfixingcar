@@ -374,10 +374,29 @@ export function pickCustomerCar(prestigeLevel, activeChassisId) {
   return eligible[eligible.length - 1];
 }
 
+const ICE_REPAIR_POOLS = {
+  front: ['radiator_steam', 'battery_spark', 'snapped_belt', 'jammed_fan'],
+  wheel: ['oil_hose_leak', 'squeaky_shock', 'rear_brake_line'],
+  cabin: ['blown_fuse_box', 'stuck_shifter', 'ac_vent_leak'],
+};
+
+const EV_REPAIR_POOLS = {
+  front: ['ev_inverter_spark', 'ev_charge_port', 'jammed_fan'],
+  wheel: ['ev_coolant_valve', 'ev_battery_tray'],
+  cabin: ['ev_dash_glitch', 'ac_vent_leak'],
+};
+
 export function buildShiftRepairs(customerCar) {
-  const taskIds = Array.isArray(customerCar.repairs) && customerCar.repairs.length > 0
-    ? customerCar.repairs
-    : ['radiator_steam', 'oil_hose_leak'];
+  const pools = customerCar && customerCar.isEv ? EV_REPAIR_POOLS : ICE_REPAIR_POOLS;
+  const zones = ['front', 'wheel', 'cabin'];
+  // Shuffle zones so every shift picks 2 tasks from 2 DIFFERENT areas
+  for (let i = zones.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [zones[i], zones[j]] = [zones[j], zones[i]];
+  }
+  const pickedZones = zones.slice(0, 2);
+  const taskIds = pickedZones.map((zone) => pickOne(pools[zone]));
+
   return taskIds.map((taskId, repairIndex) => ({
     repairIndex,
     taskId,

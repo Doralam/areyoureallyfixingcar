@@ -178,7 +178,7 @@ function buildShareCardCanvas(snapshotCanvas, state, logoImg = null) {
 
 export function renderShareCardModal(slot, sceneManager) {
   const state = getState();
-  const snapshot = sceneManager.captureShowcaseSnapshot(720, 440);
+  const snapshot = sceneManager.captureShowcaseSnapshot(612, 380);
   let cardCanvas = buildShareCardCanvas(snapshot, state, null);
   let dataUrl = cardCanvas.toDataURL('image/png');
 

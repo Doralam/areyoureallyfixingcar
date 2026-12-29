@@ -99,11 +99,16 @@ export function createSceneManager(canvas) {
 
   let mode = 'title';
   let activeView = 'front';
+  let playOrbitYaw = 0;
+  let playOrbitPitch = 0;
   let cssWidth = 360;
   let cssHeight = 640;
   const camTargetPos = new THREE.Vector3();
   const camTargetLook = new THREE.Vector3();
   const currentLook = new THREE.Vector3(0, 0.75, 0);
+  const offsetVec = new THREE.Vector3();
+  const sph = new THREE.Spherical();
+  const desiredPlayPos = new THREE.Vector3();
 
   const flyingParts = [];
   const sparks = [];
@@ -185,6 +190,8 @@ export function createSceneManager(canvas) {
 
   function setCameraView(viewName, { instant = false } = {}) {
     activeView = CAMERA_PRESETS[viewName] ? viewName : 'front';
+    playOrbitYaw = 0;
+    playOrbitPitch = 0;
     const preset = CAMERA_PRESETS[activeView];
     const scale = getAspectDistanceScale();
     const scaledOffset = preset.pos.clone().sub(preset.target).multiplyScalar(scale * 1.02);
@@ -195,6 +202,20 @@ export function createSceneManager(canvas) {
       currentLook.copy(camTargetLook);
       camera.lookAt(currentLook);
     }
+  }
+
+  function nudgePlayCamera(dxPx, dyPx) {
+    playOrbitYaw = Math.max(-0.85, Math.min(0.85, playOrbitYaw - dxPx * 0.0065));
+    playOrbitPitch = Math.max(-0.28, Math.min(0.42, playOrbitPitch + dyPx * 0.0045));
+  }
+
+  function resetPlayCameraOffset() {
+    playOrbitYaw = 0;
+    playOrbitPitch = 0;
+  }
+
+  function isPlayCameraOffset() {
+    return Math.abs(playOrbitYaw) > 0.025 || Math.abs(playOrbitPitch) > 0.025;
   }
 
   function pickAtClientPoint(clientX, clientY) {
@@ -302,7 +323,7 @@ export function createSceneManager(canvas) {
     }
   }
 
-  function captureShowcaseSnapshot(width = 720, height = 440) {
+  function captureShowcaseSnapshot(width = 612, height = 380) {
     const out = document.createElement('canvas');
     out.width = width;
     out.height = height;
@@ -321,36 +342,42 @@ export function createSceneManager(canvas) {
       showcaseGroup.scale.setScalar(1);
     }
 
-    // Pose hero 3/4 front angle for share card portrait
+    // Match exact target aspect inside a scissored sub-viewport (ZERO stretching or aspect distortion!)
+    const dpr = renderer.getPixelRatio();
+    const bufW = renderer.domElement.width || 1;
+    const bufH = renderer.domElement.height || 1;
+    const targetAspect = width / Math.max(1, height);
+    const maxCssW = Math.max(120, Math.floor(bufW / dpr));
+    const maxCssH = Math.max(80, Math.floor(bufH / dpr));
+    let vpW = maxCssW;
+    let vpH = Math.round(vpW / targetAspect);
+    if (vpH > maxCssH) {
+      vpH = maxCssH;
+      vpW = Math.round(vpH * targetAspect);
+    }
+
     controls.autoRotate = false;
-    camera.aspect = width / height;
+    camera.aspect = targetAspect;
     camera.updateProjectionMatrix();
-    camera.position.set(3.85, 1.85, 4.95);
-    camera.lookAt(0, 0.78, 0);
+    camera.position.set(4.15, 1.92, 5.25);
+    camera.lookAt(0, 0.72, 0);
     env.update(0, camera.position, 'garage');
-    renderer.setScissorTest(false);
-    renderer.setViewport(0, 0, cssWidth, cssHeight);
+
+    renderer.setScissorTest(true);
+    renderer.setViewport(0, 0, vpW, vpH);
+    renderer.setScissor(0, 0, vpW, vpH);
     renderer.render(scene, camera);
 
-    // Center-crop / cover draw from main WebGL canvas onto output snapshot
-    const srcW = renderer.domElement.width || 1;
-    const srcH = renderer.domElement.height || 1;
-    const srcAspect = srcW / srcH;
-    const dstAspect = width / height;
-    let sx = 0;
-    let sy = 0;
-    let sw = srcW;
-    let sh = srcH;
-    if (srcAspect > dstAspect) {
-      sw = srcH * dstAspect;
-      sx = (srcW - sw) * 0.5;
-    } else {
-      sh = srcW / dstAspect;
-      sy = (srcH - sh) * 0.5;
-    }
-    ctx.drawImage(renderer.domElement, sx, sy, sw, sh, 0, 0, width, height);
+    // WebGL origin is bottom-left; 2D drawImage origin is top-left
+    const srcW = Math.min(bufW, Math.round(vpW * dpr));
+    const srcH = Math.min(bufH, Math.round(vpH * dpr));
+    const srcY = Math.max(0, bufH - srcH);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(renderer.domElement, 0, srcY, srcW, srcH, 0, 0, width, height);
 
     // Immediately restore live camera & render state
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, cssWidth, cssHeight);
     camera.position.copy(savedPos);
     camera.quaternion.copy(savedQuat);
     camera.aspect = savedAspect;
@@ -387,8 +414,19 @@ export function createSceneManager(canvas) {
     } else if (mode === 'select_chassis' || mode === 'garage') {
       controls.update();
     } else if (mode === 'play') {
-      camera.position.lerp(camTargetPos, Math.min(1, dt * 7.0));
-      currentLook.lerp(camTargetLook, Math.min(1, dt * 7.8));
+      // Apply user drag spherical offset around current preset target
+      offsetVec.copy(camTargetPos).sub(camTargetLook);
+      if (playOrbitYaw !== 0 || playOrbitPitch !== 0) {
+        sph.setFromVector3(offsetVec);
+        sph.theta += playOrbitYaw;
+        sph.phi = Math.max(0.45, Math.min(1.42, sph.phi - playOrbitPitch));
+        offsetVec.setFromSpherical(sph);
+      }
+      desiredPlayPos.copy(camTargetLook).add(offsetVec);
+      if (desiredPlayPos.y < 0.72) desiredPlayPos.y = 0.72;
+
+      camera.position.lerp(desiredPlayPos, Math.min(1, dt * 8.5));
+      currentLook.lerp(camTargetLook, Math.min(1, dt * 8.5));
       if (heavyHold) {
         const amp = 0.016 + holdProgress * 0.022;
         rumbleLook.set(
@@ -502,6 +540,9 @@ export function createSceneManager(canvas) {
     setShowcaseChassis,
     loadPlayShift,
     setCameraView,
+    nudgePlayCamera,
+    resetPlayCameraOffset,
+    isPlayCameraOffset,
     pickAtClientPoint,
     setPartHolding: (si, li, held) => carController && carController.setPartHolding(si, li, held),
     setRepairHolding: (ri, held) => carController && carController.setRepairHolding(ri, held),

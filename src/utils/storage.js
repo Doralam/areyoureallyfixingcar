@@ -45,6 +45,7 @@ export function createDefaultSave() {
       totalEarned: 0,
       totalCrashes: 0,
       caughtCount: 0,
+      jobChanges: 0,
     },
     settings: {
       muted: false,
