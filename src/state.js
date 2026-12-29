@@ -341,13 +341,27 @@ export function setCameraView(view) {
   emit();
 }
 
+export function getPersonalRepRank(personalRep = 0) {
+  const rep = Math.max(0, Number(personalRep) || 0);
+  if (rep >= 250) return { title: '傳奇車房王牌', nextAt: null };
+  if (rep >= 150) return { title: '首席總師傅', nextAt: 250 };
+  if (rep >= 80) return { title: '高級大偈', nextAt: 150 };
+  if (rep >= 30) return { title: '正式師傅', nextAt: 80 };
+  return { title: '學徒仔', nextAt: 30 };
+}
+
+export function getPersonalRepBonus(save = state.save) {
+  const rep = Math.max(0, (save && save.personalRep) || 0);
+  return Math.min(120, Math.floor(rep / 10) * 2);
+}
+
 export function getWagePenalty(save = state.save) {
   const changes = save && save.stats ? save.stats.jobChanges || 0 : 0;
   return changes * 2;
 }
 
 export function getEffectiveBaseWage(carBaseWage, save = state.save) {
-  return Math.max(5, (carBaseWage || 35) - getWagePenalty(save));
+  return Math.max(5, (carBaseWage || 35) + getPersonalRepBonus(save) - getWagePenalty(save));
 }
 
 export function getShiftPay(shift = state.shift) {
@@ -595,6 +609,9 @@ export function startNewShift({ silent = false } = {}) {
     : pickRandom(customer.idleBubbles);
 
   const rawBaseWage = car.baseWage;
+  const personalRep = state.save.personalRep || 0;
+  const personalRepBonus = getPersonalRepBonus(state.save);
+  const personalRepRank = getPersonalRepRank(personalRep).title;
   const wagePenalty = getWagePenalty(state.save);
   const baseWage = getEffectiveBaseWage(rawBaseWage, state.save);
 
@@ -606,6 +623,9 @@ export function startNewShift({ silent = false } = {}) {
     timeLeft: customer.shiftSeconds,
     maxTime: customer.shiftSeconds,
     rawBaseWage,
+    personalRep,
+    personalRepBonus,
+    personalRepRank,
     wagePenalty,
     jobChanges: state.save.stats.jobChanges || 0,
     baseWage,
@@ -805,7 +825,9 @@ export function triggerCaughtMidShift() {
 
   const forfeited = shift.stolenCash;
   const repPenalty = computeRepPenalty(25);
+  const personalRepLoss = computeRepPenalty(10);
   state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+  state.save.personalRep = Math.max(0, (state.save.personalRep || 0) - personalRepLoss);
   state.save.stats.caughtCount += 1;
   persist();
 
@@ -822,6 +844,9 @@ export function triggerCaughtMidShift() {
     quote: pickRandom(shift.customer.caughtLines),
     forfeited,
     repPenalty,
+    personalRepLoss,
+    personalRep: state.save.personalRep,
+    personalRepBonus: getPersonalRepBonus(state.save),
   };
   emit();
 }
@@ -851,7 +876,9 @@ export function resolveHandover({ timedOut = false } = {}) {
     soundManager.stopDismantle();
     soundManager.playCaughtBuzzer();
     const repPenalty = computeRepPenalty(10);
+    const personalRepLoss = computeRepPenalty(5);
     state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+    state.save.personalRep = Math.max(0, (state.save.personalRep || 0) - personalRepLoss);
     persist();
     shift.finished = true;
     shift.modal = {
@@ -861,6 +888,9 @@ export function resolveHandover({ timedOut = false } = {}) {
       quote: `等到頸都長埋，仲未整好（${progress.done}/${progress.total}）！唔整啦，搵第二間！`,
       forfeited: shift.stolenCash,
       repPenalty,
+      personalRepLoss,
+      personalRep: state.save.personalRep,
+      personalRepBonus: getPersonalRepBonus(state.save),
     };
     emit();
     return { blocked: false };
@@ -920,7 +950,9 @@ export function resolveHandover({ timedOut = false } = {}) {
         soundManager.playCaughtBuzzer();
         const forfeited = shift.stolenCash;
         const repPenalty = computeRepPenalty(20);
+        const personalRepLoss = computeRepPenalty(10);
         state.save.reputation = Math.max(0, state.save.reputation - repPenalty);
+        state.save.personalRep = Math.max(0, (state.save.personalRep || 0) - personalRepLoss);
         state.save.stats.caughtCount += 1;
         persist();
         const template =
@@ -933,6 +965,9 @@ export function resolveHandover({ timedOut = false } = {}) {
           quote: template.replace('{part}', d.name),
           forfeited,
           repPenalty,
+          personalRepLoss,
+          personalRep: state.save.personalRep,
+          personalRepBonus: getPersonalRepBonus(state.save),
         };
         emit();
         return { blocked: false };
@@ -1016,10 +1051,16 @@ function finalizeSafeReview() {
     10,
     uniqueRemoved.length * 10 + shift.car.level * 12 + (stolenCash > 0 ? 15 : 0),
   );
+  const prevPersonalBonus = getPersonalRepBonus(state.save);
+  const personalRepGain = 8 + shift.car.level * 2 + (stolenCash === 0 ? 6 : 0);
 
   const prevLevel = getPrestigeLevel(state.save.reputation, state.save.stats.totalVictims);
   state.save.cash += finalDelta;
   state.save.reputation += repGain;
+  state.save.personalRep = (state.save.personalRep || 0) + personalRepGain;
+  const newPersonalBonus = getPersonalRepBonus(state.save);
+  const raiseGained = Math.max(0, newPersonalBonus - prevPersonalBonus);
+  const personalRepRank = getPersonalRepRank(state.save.personalRep).title;
   state.save.onboardingDone = true;
   state.save.stats.totalVictims += 1;
   state.save.stats.totalEarned += finalDelta;
@@ -1073,6 +1114,11 @@ function finalizeSafeReview() {
     bonusEarnings,
     finalDelta,
     repGain,
+    personalRep: state.save.personalRep,
+    personalRepGain,
+    personalRepBonus: newPersonalBonus,
+    raiseGained,
+    personalRepRank,
     leveledUp: newLevel > prevLevel,
     newLevel,
     rareDecisions: shift.rareDecisions,
@@ -1090,6 +1136,8 @@ function triggerCrashGameOver(partDef, reasonText) {
   const finePaid = Math.min(state.save.cash || 0, fineAmount);
   state.save.cash = Math.max(0, (state.save.cash || 0) - finePaid);
   state.save.stats.jobChanges = (state.save.stats.jobChanges || 0) + 1;
+  const personalRepLoss = 20;
+  state.save.personalRep = Math.max(0, (state.save.personalRep || 0) - personalRepLoss);
   const jobChanges = state.save.stats.jobChanges;
   const wagePenalty = getWagePenalty(state.save);
   persist();
@@ -1105,6 +1153,9 @@ function triggerCrashGameOver(partDef, reasonText) {
     finePaid,
     jobChanges,
     wagePenalty,
+    personalRepLoss,
+    personalRep: state.save.personalRep,
+    personalRepBonus: getPersonalRepBonus(state.save),
   };
   emit();
 }

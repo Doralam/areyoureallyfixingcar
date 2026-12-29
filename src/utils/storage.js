@@ -30,6 +30,7 @@ export function createDefaultSave() {
     },
     cash: 0,
     reputation: 0,
+    personalRep: 0,
     onboardingDone: false,
     tools: {
       drillLevel: 0,
@@ -71,6 +72,10 @@ function mergeWithDefaults(raw) {
     ...defaults,
     ...raw,
     version: 3,
+    personalRep:
+      typeof raw.personalRep === 'number' && Number.isFinite(raw.personalRep)
+        ? Math.max(0, raw.personalRep)
+        : Math.max(0, ((raw.stats && raw.stats.totalVictims) || 0) * 10),
     ownedChassis: Array.isArray(raw.ownedChassis) ? raw.ownedChassis : [],
     chassisMods: raw.chassisMods && typeof raw.chassisMods === 'object' ? raw.chassisMods : {},
     unlockedMods,

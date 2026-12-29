@@ -89,7 +89,7 @@ export function renderShopModal(slotEl) {
               <div class="shop-item-ico">${teaDef.icon}</div>
               <div class="shop-item-info">
                 <div class="shop-item-title-row">
-                  <span class="shop-item-name">${teaDef.name}</span>
+                  <span class="shop-item-name">${teaDef.name} <span class="shop-hot-tag">🔥 支開客人神技</span></span>
                   <span class="shop-item-sub">持有 ${teaCount}/${teaCap}${hasTeaBonus ? ' (吉普+1)' : ''}</span>
                 </div>
                 <p class="shop-item-desc">${teaDef.desc}</p>

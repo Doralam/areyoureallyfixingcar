@@ -222,14 +222,14 @@ export function buildGarageEnvironment() {
 
   group.add(leftWallGroup);
 
-  // Back-left doorway pillar for Lv.4 Human CCTV to hide behind & peek around (NEVER between camera and car!)
-  const playPropsGroup = new THREE.Group();
+  // Back-left doorway pillar for Lv.4 Human CCTV to hide behind & peek around (ONLY visible in play mode so 360° title orbit stays unobstructed!)
+  const cctvPropsGroup = new THREE.Group();
   const pillarMat = new THREE.MeshStandardMaterial({ color: 0xb7a890, roughness: 0.85 });
   const cctvPillar = new THREE.Mesh(new RoundedBoxGeometry(0.46, 3.1, 0.46, 2, 0.03), pillarMat);
   cctvPillar.position.set(-2.65, 1.55, -2.35);
   cctvPillar.castShadow = true;
   cctvPillar.receiveShadow = true;
-  playPropsGroup.add(cctvPillar);
+  cctvPropsGroup.add(cctvPillar);
 
   // Short doorway screen behind pillar to mask CCTV when away
   const sideScreen = new THREE.Mesh(
@@ -237,9 +237,11 @@ export function buildGarageEnvironment() {
     new THREE.MeshStandardMaterial({ color: 0x9ec5b5, roughness: 0.82 }),
   );
   sideScreen.position.set(-3.55, 1.4, -2.42);
-  playPropsGroup.add(sideScreen);
+  cctvPropsGroup.add(sideScreen);
+  group.add(cctvPropsGroup);
 
   // Elevated enamel pendant lamp (high above all camera sightlines)
+  const playPropsGroup = new THREE.Group();
   const shade = new THREE.Mesh(
     new THREE.ConeGeometry(0.54, 0.26, 20, 1, true),
     new THREE.MeshStandardMaterial({ color: 0x2f6857, roughness: 0.35, metalness: 0.2, side: THREE.DoubleSide }),
@@ -254,7 +256,7 @@ export function buildGarageEnvironment() {
   playPropsGroup.add(bulb);
   group.add(playPropsGroup);
 
-  // Timber & brass rotating display turntable plinth (shown only in select_chassis)
+  // Timber & brass rotating display turntable plinth (shown only in select_chassis / garage)
   const turntableGroup = new THREE.Group();
   const baseWood = new THREE.Mesh(
     new THREE.CylinderGeometry(2.55, 2.7, 0.16, 48),
@@ -282,7 +284,8 @@ export function buildGarageEnvironment() {
       backWallGroup.visible = cameraPos.z > -4.2;
       leftWallGroup.visible = cameraPos.x > -4.6;
     }
-    playPropsGroup.visible = mode !== 'select_chassis' && mode !== 'garage';
+    cctvPropsGroup.visible = mode === 'play';
+    playPropsGroup.visible = mode === 'title' || mode === 'play';
     turntableGroup.visible = mode === 'select_chassis' || mode === 'garage';
   }
 

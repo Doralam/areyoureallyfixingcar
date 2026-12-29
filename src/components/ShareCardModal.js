@@ -7,7 +7,7 @@ import {
   calculateBuildValue,
   getPlayerTitle,
 } from '../data/mods.js';
-import { getState, getActiveChassisMods, closeOverlayModal, showToast } from '../state.js';
+import { getState, getActiveChassisMods, getPersonalRepRank, closeOverlayModal, showToast } from '../state.js';
 
 function drawRoundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -36,6 +36,8 @@ function buildShareCardCanvas(snapshotCanvas, state, logoImg = null) {
   const buildValue = calculateBuildValue(chassis, mods);
   const totalVictims = (state.save.stats && state.save.stats.totalVictims) || 0;
   const bestShift = (state.save.stats && state.save.stats.bestShiftEarnings) || 0;
+  const pRep = state.save.personalRep || 0;
+  const pRank = getPersonalRepRank(pRep).title;
   const titleStr = getPlayerTitle(buildValue, totalVictims, unlockedModCount);
   const rareIds = Array.isArray(state.save.inventoryRareParts) ? state.save.inventoryRareParts : [];
 
@@ -109,7 +111,7 @@ function buildShareCardCanvas(snapshotCanvas, state, logoImg = null) {
   ctx.textAlign = 'center';
   ctx.fillText(plateStr, sx + 106, sy + sh - 26);
 
-  // Car Name & Dynamic HK Title Pill
+  // Car Name & Dynamic HK Title Pill + Personal Rep Rank
   ctx.textAlign = 'left';
   ctx.fillStyle = '#FEF3C7';
   ctx.font = '900 36px "PingFang HK", "Noto Sans TC", sans-serif';
@@ -120,8 +122,17 @@ function buildShareCardCanvas(snapshotCanvas, state, logoImg = null) {
   drawRoundRect(ctx, 58, 628, 320, 48, 24);
   ctx.fill();
   ctx.fillStyle = '#FEF9C3';
-  ctx.font = '900 25px "PingFang HK", "Noto Sans TC", sans-serif';
-  ctx.fillText(badgeText, 82, 661);
+  ctx.font = '900 24px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.fillText(badgeText, 80, 660);
+
+  ctx.fillStyle = '#3F7E6A';
+  drawRoundRect(ctx, 392, 628, 272, 48, 24);
+  ctx.fill();
+  ctx.fillStyle = '#FFFDF8';
+  ctx.font = '800 20px "PingFang HK", "Noto Sans TC", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`⭐ ${pRank} · 聲望 ${pRep}`, 528, 659);
+  ctx.textAlign = 'left';
 
   // Stats Grid (2x2)
   const cards = [

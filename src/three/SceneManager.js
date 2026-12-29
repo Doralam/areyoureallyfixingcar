@@ -10,7 +10,7 @@ import { buildCrashDiorama } from './CrashDiorama.js';
 // All 3 work-view presets keep the customer car cleanly above the bottom dock AND the 3D customer visible in upper half!
 const CAMERA_PRESETS = {
   front: { pos: new THREE.Vector3(0.58, 2.52, 5.88), target: new THREE.Vector3(-0.16, 0.96, 0.45) },
-  wheel: { pos: new THREE.Vector3(4.15, 1.86, 3.74), target: new THREE.Vector3(0.16, 0.84, 0.25) },
+  wheel: { pos: new THREE.Vector3(3.75, 1.78, 3.45), target: new THREE.Vector3(0.28, 0.82, 0.42) },
   cabin: { pos: new THREE.Vector3(4.22, 2.52, 1.66), target: new THREE.Vector3(-0.2, 0.92, -0.22) },
 };
 
@@ -156,11 +156,18 @@ export function createSceneManager(canvas) {
 
   function setMode(nextMode) {
     mode = nextMode;
-    const isTurntable = nextMode === 'select_chassis' || nextMode === 'garage';
-    controls.enabled = isTurntable;
+    const isOrbitMode = nextMode === 'title' || nextMode === 'select_chassis' || nextMode === 'garage';
+    controls.enabled = isOrbitMode;
+    controls.autoRotate = isOrbitMode;
+    controls.autoRotateSpeed = nextMode === 'title' ? 0.72 : 1.05;
     hands.group.visible = nextMode === 'play';
 
-    if (isTurntable) {
+    if (nextMode === 'title') {
+      const s = getAspectDistanceScale();
+      controls.target.set(0, 0.68, 0);
+      camera.position.set(4.1 * s, 2.35 * s, 5.1 * s);
+      controls.update();
+    } else if (nextMode === 'select_chassis' || nextMode === 'garage') {
       const s = getAspectDistanceScale();
       controls.target.set(0, nextMode === 'garage' ? 0.45 : 0.65, 0);
       camera.position.set(4.35 * s, 2.25 * s, 5.25 * s);
@@ -405,13 +412,7 @@ export function createSceneManager(canvas) {
       }
     }
 
-    if (mode === 'title') {
-      const scale = getAspectDistanceScale();
-      const ang = elapsedSec * 0.26 + 0.65;
-      const r = 6.2 * scale;
-      camera.position.set(Math.sin(ang) * r, 2.55, Math.cos(ang) * r);
-      camera.lookAt(0, 0.72, 0);
-    } else if (mode === 'select_chassis' || mode === 'garage') {
+    if (mode === 'title' || mode === 'select_chassis' || mode === 'garage') {
       controls.update();
     } else if (mode === 'play') {
       // Apply user drag spherical offset around current preset target

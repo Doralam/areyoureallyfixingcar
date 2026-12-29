@@ -1,6 +1,12 @@
 import { soundManager } from '../audio/SoundManager.js';
 import { getPartDef, getRepairTaskDef } from '../data/parts.js';
-import { canAffordAnyShopItem, getDrillSpeedMult } from '../data/shop.js';
+import {
+  SHOP_CONSUMABLES,
+  canAffordAnyShopItem,
+  getDrillSpeedMult,
+  getShopPrice,
+} from '../data/shop.js';
+import { buildNewspaperShareCanvas, shareOrDownloadNewspaper } from './NewspaperShare.js';
 import {
   getState,
   getPrestigeLevel,
@@ -25,6 +31,7 @@ import {
   triggerCaughtMidShift,
   resolveHandover,
   decideRarePart,
+  showToast,
 } from '../state.js';
 
 const RING_CIRC = 2 * Math.PI * 16;
@@ -61,6 +68,9 @@ function buildModalHtml(shift) {
         `;
       })
       .join('');
+    const pRep = shift.personalRep || 0;
+    const pBonus = shift.personalRepBonus || 0;
+    const pRank = shift.personalRepRank || '學徒仔';
 
     return `
       <div class="modal-backdrop">
@@ -79,6 +89,13 @@ function buildModalHtml(shift) {
               <span>基本人工</span>
               <span class="val">+$${(shift.baseWage || 0).toLocaleString()}</span>
             </div>
+            <div class="job-rep-badge">
+              ${
+                pBonus > 0
+                  ? `⭐ 個人聲望 ${pRep}（${pRank} · 底薪 +$${pBonus}）`
+                  : `⭐ 個人聲望 ${pRep}（每滿 10 聲望底薪 +$2）`
+              }
+            </div>
             ${
               (shift.wagePenalty || 0) > 0
                 ? `<div class="job-penalty-badge">⚠️ 曾出事轉工 ${shift.jobChanges} 次（底薪 -$${shift.wagePenalty}，最低 $5）</div>`
@@ -86,6 +103,9 @@ function buildModalHtml(shift) {
             }
             <div class="job-side-hint">
               靠呢份人工儲到幾時？趁個客唔覺意「秘撈外快」拆幾件補數！
+            </div>
+            <div class="job-tea-tip">
+              💡 個客𥄫得太緊？撳左下角「🧋 凍檸茶」或右上角 🛒 買嚟支開佢 5 秒！
             </div>
           </div>
           <button type="button" class="btn btn-primary btn-block" data-modal-action="begin-work">
@@ -163,6 +183,10 @@ function buildModalHtml(shift) {
               <span>車房威望</span>
               <span class="val">+${modal.repGain}${modal.leveledUp ? ` → Lv.${modal.newLevel}!` : ''}</span>
             </div>
+            <div class="breakdown-row is-bonus">
+              <span>個人聲望（${modal.personalRepRank || '學徒仔'}）</span>
+              <span class="val">+${modal.personalRepGain || 0}${modal.raiseGained > 0 ? ` · 底薪再加 +$${modal.raiseGained}！` : ''}</span>
+            </div>
           </div>
           <div class="modal-actions">
             <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">接下一架車</button>
@@ -190,8 +214,12 @@ function buildModalHtml(shift) {
               <span class="val">-$${modal.forfeited.toLocaleString()}</span>
             </div>
             <div class="breakdown-row is-loss">
-              <span>扣減聲譽</span>
+              <span>扣減車房威望</span>
               <span class="val">-${modal.repPenalty}</span>
+            </div>
+            <div class="breakdown-row is-loss">
+              <span>個人聲望</span>
+              <span class="val">-${modal.personalRepLoss || 0}</span>
             </div>
           </div>
           <div class="modal-actions">
@@ -205,7 +233,7 @@ function buildModalHtml(shift) {
 
   return `
     <div class="modal-backdrop">
-      <div class="newspaper-card">
+      <div class="newspaper-card" id="newspaper-main-card">
         <div class="newspaper-siren-strip"></div>
         <div class="newspaper-masthead">
           <span class="newspaper-paper">香港車壇日報</span>
@@ -224,11 +252,30 @@ function buildModalHtml(shift) {
             <span>累計出事轉工</span>
             <span class="val">${modal.jobChanges || 1} 次（底薪 -$${modal.wagePenalty || 2}）</span>
           </div>
+          <div class="breakdown-row is-loss">
+            <span>個人聲望</span>
+            <span class="val">-${modal.personalRepLoss || 20}（現時 ${modal.personalRep ?? 0}）</span>
+          </div>
         </div>
         <div class="newspaper-keep">✓ 車庫、稀有件同圖鑑紀錄保留；但每次重新搵工底薪永久減 $2（最低 $5）。</div>
         <div class="modal-actions">
+          <button type="button" class="btn btn-gold btn-block" data-modal-action="share-news">📸 分享／儲存呢份號外</button>
           <button type="button" class="btn btn-primary btn-block" data-modal-action="next-shift">💼 交罰款・重新搵工（底薪 -$2）</button>
           <button type="button" class="btn btn-ghost btn-block" data-modal-action="go-title">🏠 返回主頁</button>
+        </div>
+      </div>
+      <div class="modal-card share-card-modal news-share-overlay" id="news-share-overlay" style="display:none;">
+        <div class="overlay-head">
+          <h2 class="modal-title" style="margin:0;">📰 分享號外圖片</h2>
+          <button type="button" class="chip-btn" id="news-share-back-btn" aria-label="返回報紙">✕</button>
+        </div>
+        <div class="share-card-preview-wrap">
+          <img id="news-share-img" class="share-card-img" src="" alt="香港車壇日報號外" />
+        </div>
+        <div class="share-card-tip">💡 手機可直接長按圖片儲存相片，或者撳掣分享</div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-gold btn-block" id="news-share-dl-btn">📤 立即分享 / 下載圖片</button>
+          <button type="button" class="btn btn-ghost btn-block" id="news-share-close-btn">← 返回報紙</button>
         </div>
       </div>
     </div>
@@ -511,6 +558,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
           <div class="hud-pills-left">
             <span class="hud-pill is-cash" id="hud-cash">$${s.save.cash.toLocaleString()}</span>
             <span class="hud-pill is-lv-static">Lv.${lv}</span>
+            <span class="hud-pill is-rep-pill" id="hud-prep">⭐ ${s.save.personalRep || 0}</span>
           </div>
 
           <div class="timer-badge" id="hud-timer">⏱ ${Math.ceil(shift.timeLeft)}s</div>
@@ -559,12 +607,15 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       <div class="fx-layer" id="fx-layer"></div>
 
       <div class="bottom-area">
-        <button type="button" class="cam-reset-pill" id="cam-reset-btn" style="display:none;">↺ 回正視角</button>
+        <div class="cam-utility-row">
+          <button type="button" class="next-repair-jump-pill" id="next-repair-jump-btn" style="display:none;"></button>
+          <button type="button" class="cam-reset-pill" id="cam-reset-btn" style="display:none;">↺ 回正視角</button>
+        </div>
 
         <div class="thumb-action-row">
           <div class="tool-quick-group">
-            <button type="button" class="tool-quick-btn" id="use-tea-btn">🧋 凍檸茶 ×0</button>
-            <button type="button" class="tool-quick-btn is-badge" id="use-badge-btn" style="display:none;">🖍️ 貼牌筆 ×0</button>
+            <button type="button" class="tool-quick-btn is-two-line" id="use-tea-btn"></button>
+            <button type="button" class="tool-quick-btn is-badge is-two-line" id="use-badge-btn" style="display:none;"></button>
           </div>
           <button type="button" class="repair-thumb-btn" id="repair-thumb-btn" style="display:none;">
             <span class="repair-thumb-fill" id="repair-thumb-fill"></span>
@@ -576,22 +627,25 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         </div>
 
         <div class="play-bottom-dock">
-          <div class="view-tabs view-tabs-3">
-            <button type="button" class="view-tab" data-view="front">
-              <span class="v-ico">🚗</span><span>車頭</span>
-              <span class="repair-pip" id="rpip-front" style="display:none;">🔧</span>
-              <span class="view-count-pip" id="pip-front"></span>
-            </button>
-            <button type="button" class="view-tab" data-view="wheel">
-              <span class="v-ico">🛞</span><span>車轆</span>
-              <span class="repair-pip" id="rpip-wheel" style="display:none;">🔧</span>
-              <span class="view-count-pip" id="pip-wheel"></span>
-            </button>
-            <button type="button" class="view-tab" data-view="cabin">
-              <span class="v-ico">🪑</span><span>車廂</span>
-              <span class="repair-pip" id="rpip-cabin" style="display:none;">🔧</span>
-              <span class="view-count-pip" id="pip-cabin"></span>
-            </button>
+          <div class="view-tabs-box">
+            <div class="view-tabs-header">👁️ 切換視角（點按轉位）</div>
+            <div class="view-tabs view-tabs-3">
+              <button type="button" class="view-tab" data-view="front">
+                <span class="v-ico">🚗</span><span>車頭</span>
+                <span class="repair-pip" id="rpip-front" style="display:none;">待修</span>
+                <span class="view-count-pip" id="pip-front"></span>
+              </button>
+              <button type="button" class="view-tab" data-view="wheel">
+                <span class="v-ico">🛞</span><span>車轆</span>
+                <span class="repair-pip" id="rpip-wheel" style="display:none;">待修</span>
+                <span class="view-count-pip" id="pip-wheel"></span>
+              </button>
+              <button type="button" class="view-tab" data-view="cabin">
+                <span class="v-ico">🪑</span><span>車廂</span>
+                <span class="repair-pip" id="rpip-cabin" style="display:none;">待修</span>
+                <span class="view-count-pip" id="pip-cabin"></span>
+              </button>
+            </div>
           </div>
           <button type="button" class="btn handover-dock-btn is-locked" id="handover-btn">
             <span class="h-main" id="handover-main">未整完</span>
@@ -624,8 +678,23 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       syncResetPill();
     });
 
+    root.querySelector('#next-repair-jump-btn').addEventListener('click', (e) => {
+      stopHolding();
+      const targetView = e.currentTarget.dataset.targetView;
+      if (targetView) {
+        selectedRepairIndex = null;
+        setCameraView(targetView);
+      }
+    });
+
     root.querySelector('#use-tea-btn').addEventListener('click', () => {
       stopHolding();
+      const sNow = getState();
+      if ((sNow.save.tools.lemonTeaCount || 0) <= 0) {
+        showToast('去士多買支凍檸茶，可以支開個客 5 秒！');
+        openOverlayModal('shop');
+        return;
+      }
       const res = useLemonTea();
       if (res.ok) {
         spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.3, '🧋 請客飲凍檸茶 5s！', 'is-fixed');
@@ -634,9 +703,14 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     root.querySelector('#use-badge-btn').addEventListener('click', () => {
       stopHolding();
+      const sNow = getState();
+      if ((sNow.save.tools.fakeBadgeCount || 0) <= 0) {
+        showToast('去士多買支山寨貼牌筆，頂替車頭章！');
+        openOverlayModal('shop');
+        return;
+      }
       const res = useFakeBadge();
       if (res.ok) {
-        const sNow = getState();
         sceneManager.applyFakeBadge(sNow.save.customLogo && sNow.save.customLogo.dataUrl);
         spawnFloatText(root.clientWidth * 0.5, root.clientHeight * 0.44, '🖍️ 山寨車章印好！', 'is-rare');
       }
@@ -708,16 +782,29 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     const tools = s.save.tools || {};
     const teaCount = tools.lemonTeaCount || 0;
     const badgeCount = tools.fakeBadgeCount || 0;
+    const teaPrice = getShopPrice(SHOP_CONSUMABLES.lemon_tea.price, s.save.activeChassisId);
+    const badgePrice = getShopPrice(SHOP_CONSUMABLES.fake_badge.price, s.save.activeChassisId);
+    const isWatched = Boolean(s.shift && isCustomerWatchingNow(s.shift));
+
     const teaBtn = root.querySelector('#use-tea-btn');
     if (teaBtn) {
-      teaBtn.textContent = `🧋 凍檸茶 ×${teaCount}`;
+      if (teaCount > 0) {
+        teaBtn.innerHTML = `<span class="tq-main">🧋 請客飲檸茶 ×${teaCount}</span><span class="tq-sub">支開個客 5 秒！</span>`;
+      } else {
+        teaBtn.innerHTML = `<span class="tq-main">🧋 買凍檸茶 ($${teaPrice})</span><span class="tq-sub">支開個客 5s · 撳去買</span>`;
+      }
       teaBtn.classList.toggle('is-empty', teaCount <= 0);
+      teaBtn.classList.toggle('is-recommended', teaCount > 0 && isWatched);
     }
     const badgeBtn = root.querySelector('#use-badge-btn');
     if (badgeBtn) {
       const showBadge = Boolean(s.shift && isFrontBadgeStolen(s.shift) && !s.shift.fakeBadgeApplied);
       badgeBtn.style.display = showBadge ? 'inline-flex' : 'none';
-      badgeBtn.textContent = `🖍️ 貼牌筆 ×${badgeCount}`;
+      if (badgeCount > 0) {
+        badgeBtn.innerHTML = `<span class="tq-main">🖍️ 貼牌筆 ×${badgeCount}</span><span class="tq-sub">頂替車頭章</span>`;
+      } else {
+        badgeBtn.innerHTML = `<span class="tq-main">🖍️ 買貼牌筆 ($${badgePrice})</span><span class="tq-sub">頂替車頭章 · 撳去買</span>`;
+      }
       badgeBtn.classList.toggle('is-empty', badgeCount <= 0);
     }
     syncChipNotifyDot(root.querySelector('#nav-shop-btn'), canAffordAnyShopItem(s.save));
@@ -739,6 +826,33 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     updateRepairThumbProgress(progress01);
     titleEl.textContent =
       pct > 0 ? `🔧 繼續維修：${activeRep.def.name} ${pct}%` : `🔧 長按維修：${activeRep.def.name}`;
+  }
+
+  function syncNextRepairJump(shift) {
+    const jumpBtn = root.querySelector('#next-repair-jump-btn');
+    if (!jumpBtn || !shift) return;
+    const currentViewHasRepair = (shift.repairs || []).some((r) => {
+      if (r.fixed) return false;
+      const def = getRepairTaskDef(r.taskId);
+      return def && def.viewZone === shift.cameraView;
+    });
+    if (currentViewHasRepair) {
+      jumpBtn.style.display = 'none';
+      return;
+    }
+    const nextRep = (shift.repairs || []).find((r) => !r.fixed);
+    if (!nextRep) {
+      jumpBtn.style.display = 'none';
+      return;
+    }
+    const def = getRepairTaskDef(nextRep.taskId);
+    if (!def) {
+      jumpBtn.style.display = 'none';
+      return;
+    }
+    jumpBtn.dataset.targetView = def.viewZone;
+    jumpBtn.textContent = `👉 去「${VIEW_LABELS[def.viewZone] || ''}」修：${def.name} ➔`;
+    jumpBtn.style.display = 'inline-flex';
   }
 
   function syncObjectives(shift) {
@@ -843,10 +957,18 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       vig.classList.toggle('is-warn', (aiState === 'warning' || aiState === 'fakeout_warning') && isStealing);
       vig.classList.toggle('is-danger', dangerStealing);
     }
+
+    // Keep iced lemon tea highlight pulse synced when customer watches!
+    const teaBtn = root.querySelector('#use-tea-btn');
+    if (teaBtn) {
+      const hasTea = ((getState().save.tools && getState().save.tools.lemonTeaCount) || 0) > 0;
+      teaBtn.classList.toggle('is-recommended', hasTea && watchingNow);
+    }
   }
 
   function syncViewTabs(shift) {
-    if (shift.cameraView !== lastView) {
+    const viewChanged = shift.cameraView !== lastView;
+    if (viewChanged) {
       lastView = shift.cameraView;
       sceneManager.setCameraView(shift.cameraView);
       syncResetPill();
@@ -858,18 +980,22 @@ export function mountPlayView(container, sceneManager, canvasEl) {
 
     const counts = getRemainingCountByView(shift);
     const sig = ['front', 'wheel', 'cabin'].map((k) => `${counts[k].steal}:${counts[k].repair}`).join('|');
-    if (sig !== lastCountsSig) {
+    if (sig !== lastCountsSig || viewChanged) {
       lastCountsSig = sig;
       ['front', 'wheel', 'cabin'].forEach((k) => {
         const pip = root.querySelector(`#pip-${k}`);
         const rpip = root.querySelector(`#rpip-${k}`);
+        const tabEl = root.querySelector(`.view-tab[data-view="${k}"]`);
+        const hasTodo = counts[k].repair > 0;
         if (pip) {
           pip.textContent = String(counts[k].steal);
           pip.style.display = counts[k].steal > 0 ? 'inline-flex' : 'none';
         }
-        if (rpip) rpip.style.display = counts[k].repair > 0 ? 'inline-flex' : 'none';
+        if (rpip) rpip.style.display = hasTodo ? 'inline-flex' : 'none';
+        if (tabEl) tabEl.classList.toggle('has-repair-todo', hasTodo && k !== shift.cameraView);
       });
       syncRepairThumbBtn(shift);
+      syncNextRepairJump(shift);
     }
   }
 
@@ -892,7 +1018,7 @@ export function mountPlayView(container, sceneManager, canvasEl) {
       let el = layer.querySelector(`[data-dot-key="${key}"]`);
       if (!el) {
         el = document.createElement('div');
-        el.className = `steal-dot${m.isRare ? ' is-rare' : ''}`;
+        el.className = `steal-dot${m.isRare ? ' is-rare' : ''}${m.lugnutIndex !== null ? ' is-lugnut' : ''}`;
         el.dataset.dotKey = key;
         layer.appendChild(el);
       }
@@ -971,13 +1097,48 @@ export function mountPlayView(container, sceneManager, canvasEl) {
         lastBgmMode = 'chill';
         soundManager.setBgmMode('off');
       }
+
+      const mainCard = slot.querySelector('#newspaper-main-card');
+      const shareOverlay = slot.querySelector('#news-share-overlay');
+      const shareImg = slot.querySelector('#news-share-img');
+      const shareDlBtn = slot.querySelector('#news-share-dl-btn');
+      let lastShareCanvas = null;
+
+      const closeNewsShare = () => {
+        if (shareOverlay) shareOverlay.style.display = 'none';
+        if (mainCard) mainCard.style.display = 'flex';
+      };
+
+      const backBtn = slot.querySelector('#news-share-back-btn');
+      const closeBtn = slot.querySelector('#news-share-close-btn');
+      if (backBtn) backBtn.addEventListener('click', closeNewsShare);
+      if (closeBtn) closeBtn.addEventListener('click', closeNewsShare);
+      if (shareDlBtn) {
+        shareDlBtn.addEventListener('click', () => {
+          if (lastShareCanvas) {
+            shareOrDownloadNewspaper(lastShareCanvas, shift.modal.headline);
+          }
+        });
+      }
+
+      const shareBtn = slot.querySelector('[data-modal-action="share-news"]');
+      if (shareBtn && crashCanvas && shareOverlay && shareImg) {
+        shareBtn.addEventListener('click', () => {
+          soundManager.playUiClick();
+          lastShareCanvas = buildNewspaperShareCanvas(crashCanvas, shift, getState());
+          shareImg.src = lastShareCanvas.toDataURL('image/png');
+          if (mainCard) mainCard.style.display = 'none';
+          shareOverlay.style.display = 'flex';
+        });
+      }
     } else {
       sceneManager.stopCrashPhoto();
     }
 
     slot.querySelectorAll('[data-modal-action]').forEach((btn) => {
+      const act = btn.dataset.modalAction;
+      if (act === 'share-news') return;
       btn.addEventListener('click', () => {
-        const act = btn.dataset.modalAction;
         if (act === 'begin-work') beginShiftWork();
         else if (act === 'rare-sell') decideRarePart('sell');
         else if (act === 'rare-keep') decideRarePart('keep');
@@ -1001,6 +1162,11 @@ export function mountPlayView(container, sceneManager, canvasEl) {
     if (cashEl && cashStr !== lastCashStr) {
       lastCashStr = cashStr;
       cashEl.textContent = cashStr;
+    }
+
+    const prepEl = root.querySelector('#hud-prep');
+    if (prepEl) {
+      prepEl.textContent = `⭐ ${s.save.personalRep || 0}`;
     }
 
     const muteBtn = root.querySelector('#hud-mute-btn');

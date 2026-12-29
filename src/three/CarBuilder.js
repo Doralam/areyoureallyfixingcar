@@ -783,7 +783,7 @@ function makePartMesh(meshKind, isRare) {
       break;
     }
     case 'lugnut': {
-      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.048, 0.075, 6), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.24 }));
+      const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.085, 6), new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.85, roughness: 0.24 }));
       nut.rotation.z = Math.PI / 2;
       g.add(nut);
       break;
@@ -2091,13 +2091,13 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
 
     if (def.hiddenCategory === 'limit_lugnut') {
       for (let i = 0; i < 5; i += 1) {
-        const ang = (i * Math.PI * 2) / 5 + 0.25;
-        const rBolt = m.wheelRadius * 0.25;
+        const ang = (i * Math.PI * 2) / 5 + 0.18;
+        const rBolt = m.wheelRadius * 0.58;
         const meshGroup = makePartMesh('lugnut', false);
-        const localPos = new THREE.Vector3(m.wheelWidth * 0.54, Math.cos(ang) * rBolt, Math.sin(ang) * rBolt);
+        const localPos = new THREE.Vector3(m.wheelWidth * 0.56, Math.cos(ang) * rBolt, Math.sin(ang) * rBolt);
         meshGroup.position.copy(localPos);
 
-        const collider = new THREE.Mesh(new THREE.SphereGeometry(0.155, 10, 10), new THREE.MeshBasicMaterial({ visible: false }));
+        const collider = new THREE.Mesh(new THREE.SphereGeometry(0.095, 10, 10), new THREE.MeshBasicMaterial({ visible: false }));
         collider.position.copy(localPos);
         collider.userData = { kind: 'steal', partSlotIndex: slot.slotIndex, partId: slot.partId, lugnutIndex: i, viewZone: 'wheel' };
         frontWheelGroup.add(meshGroup, collider);
@@ -2111,10 +2111,10 @@ export function buildCustomerCar3D(customerCar, shiftParts, shiftRepairs = []) {
     }
 
     if (def.slotKey === 'brake_caliper') {
-      const localPos = new THREE.Vector3(0.11, 0.14, 0.16);
+      const localPos = new THREE.Vector3(0.06, -0.02, -m.wheelRadius * 1.16);
       const meshGroup = makePartMesh(def.meshKind, false);
       meshGroup.position.copy(localPos);
-      const collider = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.48, 0.44), new THREE.MeshBasicMaterial({ visible: false }));
+      const collider = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.26, 0.2), new THREE.MeshBasicMaterial({ visible: false }));
       collider.position.copy(localPos);
       collider.userData = { kind: 'steal', partSlotIndex: slot.slotIndex, partId: slot.partId, lugnutIndex: null, viewZone: 'wheel' };
       frontWheelGroup.add(meshGroup, collider);

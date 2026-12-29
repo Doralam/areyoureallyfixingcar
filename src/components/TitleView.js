@@ -4,6 +4,7 @@ import { canAffordAnyShopItem } from '../data/shop.js';
 import {
   getState,
   getActiveChassisMods,
+  getPersonalRepBonus,
   startFromTitle,
   setScreen,
   openOverlayModal,
@@ -29,6 +30,8 @@ export function mountTitleView(container, sceneManager) {
 
   const shopNotify = canAffordAnyShopItem(state.save);
   const codexNotify = hasUnseenCodex(state.save);
+  const pRep = state.save.personalRep || 0;
+  const pBonus = getPersonalRepBonus(state.save);
 
   root.innerHTML = `
     <div class="title-top-row">
@@ -36,7 +39,7 @@ export function mountTitleView(container, sceneManager) {
         hasSave
           ? `<div class="title-save-pill">
               <span>💰 <strong>$${state.save.cash.toLocaleString()}</strong></span>
-              <span>威望 <strong>${state.save.reputation}</strong></span>
+              <span>⭐ 聲望 <strong>${pRep}</strong>${pBonus > 0 ? `<small class="title-rep-bonus">底薪 +$${pBonus}</small>` : ''}</span>
             </div>`
           : ''
       }
@@ -59,6 +62,8 @@ export function mountTitleView(container, sceneManager) {
     </div>
 
     <div style="flex:1 1 auto;"></div>
+
+    <div class="title-drag-hint">👆 左右拖曳 360° 睇全車</div>
 
     <div class="title-bottom">
       <button type="button" class="btn btn-primary title-cta" id="title-start-btn">

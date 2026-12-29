@@ -3312,4 +3312,224 @@ button,
   padding: 8px 6px;
 }
 
+/* ==================== 6-Fix Round: Lugnuts, Title 360, Personal Rep, Clear Tabs & Iced Lemon Tea ==================== */
+
+.steal-dot.is-lugnut {
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 1.5px rgba(245, 158, 11, 0.45), 0 0 7px rgba(245, 158, 11, 0.85);
+}
+
+.title-drag-hint {
+  align-self: center;
+  margin-bottom: 10px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(28, 25, 23, 0.56);
+  color: #FEF3C7;
+  border: 1.5px solid rgba(254, 243, 199, 0.48);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+}
+
+.title-rep-bonus {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #DCFCE7;
+  color: #166534;
+  border: 1px solid #166534;
+  font-size: 10px;
+  font-weight: 900;
+}
+
+.hud-pill.is-rep-pill {
+  background: #FEF3C7;
+  color: #78350F;
+  border-color: #B45309;
+  font-size: 11.5px;
+  padding: 3px 8px;
+}
+
+.job-rep-badge {
+  background: #DCFCE7;
+  color: #166534;
+  border: 1.5px solid #16A34A;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 900;
+  text-align: center;
+}
+
+.job-tea-tip {
+  background: #EFF6FF;
+  color: #1E40AF;
+  border: 1.5px dashed #3B82F6;
+  border-radius: 9px;
+  padding: 4px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.shop-hot-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #FEE2E2;
+  color: #B91C1C;
+  border: 1px solid #EF4444;
+  font-size: 9.5px;
+  font-weight: 900;
+  vertical-align: middle;
+}
+
+.cam-utility-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.next-repair-jump-pill {
+  pointer-events: auto;
+  appearance: none;
+  border: 2px solid #14532D;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #4ADE80 0%, #16A34A 100%);
+  color: #FFFFFF;
+  padding: 5px 13px;
+  font-size: 11.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 0 #14532D;
+  cursor: pointer;
+  touch-action: manipulation;
+  animation: gentleBob 0.9s ease-in-out infinite alternate;
+}
+
+.next-repair-jump-pill:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #14532D;
+}
+
+.tool-quick-btn.is-two-line {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+  padding: 6px 11px;
+  text-align: left;
+}
+
+.tool-quick-btn.is-two-line .tq-main {
+  font-size: 12px;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.tool-quick-btn.is-two-line .tq-sub {
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: 0.88;
+  white-space: nowrap;
+}
+
+.tool-quick-btn.is-empty {
+  background: rgba(255, 248, 236, 0.94);
+  color: #92400E;
+  border-color: #B45309;
+  box-shadow: 0 2.5px 0 #B45309;
+}
+
+.tool-quick-btn.is-recommended {
+  background: linear-gradient(180deg, #FEF08A 0%, #F59E0B 100%);
+  box-shadow: 0 3px 0 var(--espresso), 0 0 0 3px rgba(250, 204, 21, 0.7);
+  animation: teaRecommendPulse 0.65s ease-in-out infinite alternate;
+}
+
+@keyframes teaRecommendPulse {
+  from { transform: scale(1); }
+  to { transform: scale(1.06); }
+}
+
+.view-tabs-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  background: rgba(51, 34, 25, 0.9);
+  border: 2.5px solid var(--espresso);
+  border-radius: 16px;
+  padding: 4px 5px 5px;
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+.view-tabs-header {
+  text-align: center;
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #FDE68A;
+  line-height: 1;
+}
+
+.view-tabs-box .view-tabs {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  gap: 6px;
+}
+
+.view-tabs-box .view-tab {
+  background: rgba(255, 248, 236, 0.92);
+  color: var(--espresso);
+  border: 2px solid #8C6E54;
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.25);
+  min-height: 44px;
+  padding: 5px 3px 4px;
+}
+
+.view-tabs-box .view-tab.is-active {
+  background: #FEF08A;
+  color: var(--espresso);
+  border-color: var(--amber);
+  box-shadow: 0 2.5px 0 var(--amber-dark);
+}
+
+.view-tabs-box .view-tab.has-repair-todo {
+  border-color: #16A34A;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.55), 0 2px 0 #14532D;
+  animation: repairTabPulse 1.05s ease-in-out infinite alternate;
+}
+
+@keyframes repairTabPulse {
+  from { border-color: #16A34A; }
+  to { border-color: #4ADE80; }
+}
+
+.view-tabs-box .repair-pip {
+  width: auto;
+  height: auto;
+  padding: 1px 4px;
+  font-size: 8.5px;
+  font-weight: 900;
+  color: #FFFFFF;
+  top: -5px;
+  left: 2px;
+  border: 1.5px solid #FFFFFF;
+}
+
+.news-share-overlay {
+  max-height: calc(var(--app-h, 100dvh) - 24px);
+  overflow-y: auto;
+}
+
+
 
