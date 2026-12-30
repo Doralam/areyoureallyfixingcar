@@ -208,9 +208,10 @@ export function buildNewspaperShareCanvas(crashCanvas, shift, state) {
   ctx.font = '900 18px "PingFang HK", "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(
-    `涉事師傅：${brandName} ｜ 《有職業道德嘅黑心車房》carorwhat.vercel.app`,
+    `涉事師傅：${brandName} ｜ 《有職業道德嘅黑心車房》areyoureallyfixingcarorwhat.vercel.app`,
     W * 0.5,
     H - 40,
+    W - 70,
   );
   ctx.textAlign = 'left';
 
