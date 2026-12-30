@@ -78,13 +78,30 @@ export function mountTitleView(container, sceneManager) {
           📸 晒車名片
         </button>
       </div>
-      ${
-        hasSave
-          ? `<div class="title-mini-links">
-              <button type="button" class="mini-link-btn" id="title-reset-btn">重設存檔</button>
-            </div>`
-          : ''
-      }
+      <div class="title-corner-footer">
+        ${
+          hasSave
+            ? `<button type="button" class="mini-link-btn" id="title-reset-btn">重設存檔</button>`
+            : '<span></span>'
+        }
+        <a
+          class="kofi-corner-btn"
+          id="title-kofi-btn"
+          href="https://ko-fi.com/wishyouallthebest"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Buy me a coffee"
+        >
+          <svg class="kofi-cup-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M17 8h1a4 4 0 1 1 0 8h-1" />
+            <path d="M3 8h14v9a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V8z" />
+            <line x1="6" y1="2" x2="6" y2="4" />
+            <line x1="10" y1="2" x2="10" y2="4" />
+            <line x1="14" y1="2" x2="14" y2="4" />
+          </svg>
+          <span>Buy me a coffee</span>
+        </a>
+      </div>
     </div>
   `;
 
@@ -99,6 +116,9 @@ export function mountTitleView(container, sceneManager) {
   root.querySelector('#title-share-btn').addEventListener('click', () => {
     soundManager.playUiClick();
     openOverlayModal('share_card');
+  });
+  root.querySelector('#title-kofi-btn').addEventListener('click', () => {
+    soundManager.playUiClick();
   });
 
   const resetBtn = root.querySelector('#title-reset-btn');
